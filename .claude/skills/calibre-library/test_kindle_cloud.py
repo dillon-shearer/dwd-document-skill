@@ -124,6 +124,49 @@ def main():
     finally:
         kc.Browser, kc.open_docs, kc.list_docs, kc.delete_doc, kc.time.sleep = real
         tmpdir.cleanup()
+    pages = [{"asin": f"P{i}", "title": "A &amp; B", "author": "C", "category": "KindlePDoc"} for i in range(60)]
+    starts = []
+
+    def fake_mycd(b, v2, payload):
+        start = payload["input"]["fetchCriteria"]["startIndex"]
+        starts.append(start)
+        return {"GetContentOwnershipData": {"items": pages[start:start + kc.BATCH], "numberOfItems": len(pages),
+                                            "hasMoreItems": False}}
+
+    real = kc.mycd
+    kc.mycd = fake_mycd
+    try:
+        listed = kc.list_docs(None)
+    finally:
+        kc.mycd = real
+    check("list pages through the whole list and unescapes titles",
+          starts == [0, 25, 50] and [d["asin"] for d in listed] == [d["asin"] for d in pages] and listed[0]["title"] == "A & B",
+          f"{starts} {len(listed)}")
+
+    class SignInBrowser:
+        def __init__(self, profile=None):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def goto(self, url):
+            return "https://www.amazon.com/ap/signin?x=1"
+
+    real = (kc.Browser, kc.chrome_exe)
+    kc.Browser, kc.chrome_exe = SignInBrowser, lambda: "chrome.exe"
+    try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = kc.main(["check", "--profile", "someprofile"])
+    finally:
+        kc.Browser, kc.chrome_exe = real
+    check("a sign-in page stops with exit 1 and prints the sign-in command",
+          rc == 1 and '& "chrome.exe" --user-data-dir="someprofile"' in out.getvalue() and kc.DOCS_URL in out.getvalue(),
+          f"rc={rc} {out.getvalue()}")
     return 0 if all(results) else 1
 
 
