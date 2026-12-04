@@ -36,6 +36,10 @@ BAD_TITLE = [
 ]
 
 
+TIMEOUT_CODE = 124
+SEND_TIMEOUT = 900
+
+
 class Fail(Exception):
     pass
 
@@ -48,14 +52,22 @@ def exe(name):
 
 
 def run(args, check=True, secret=None, timeout=900, stdin=None):
-    proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          creationflags=NO_WINDOW, timeout=timeout, input=stdin)
+    what = Path(args[0]).name + ("" if secret or len(args) < 2 else " " + args[1])
+    proc = None
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              creationflags=NO_WINDOW, timeout=timeout, input=stdin)
+    except subprocess.TimeoutExpired:
+        pass
+    if proc is None:
+        if check:
+            raise Fail(f"{what} timed out after {timeout}s")
+        return TIMEOUT_CODE, f"{what} timed out after {timeout}s"
     out = proc.stdout + proc.stderr
     if secret:
         out = out.replace(secret, "***")
     if check and proc.returncode != 0:
         tail = "\n".join(out.strip().splitlines()[-8:])
-        what = Path(args[0]).name + ("" if secret or len(args) < 2 else " " + args[1])
         raise Fail(f"{what} failed (exit {proc.returncode}):\n{tail}")
     return proc.returncode, out
 
@@ -634,7 +646,7 @@ def cmd_send(a):
             args = [exe("calibre-smtp.exe"), "-r", s["host"], "--port", str(s["port"]), "-e", s["enc"],
                     "-u", s["user"], "-p", secret, "-t", "300", "-a", str(files[0]),
                     "-s", s["subject"] or title, s["from"], s["to"], f"{title} - {authors}"]
-            code, out = run(args, check=False, secret=secret)
+            code, out = run(args, check=False, secret=secret, timeout=SEND_TIMEOUT)
             if code != 0:
                 tail = out.strip().splitlines()[-1] if out.strip() else f"exit {code}"
                 print(f"[{bid}] {title}: email failed, not stamped: {tail}")

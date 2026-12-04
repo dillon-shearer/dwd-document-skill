@@ -1,9 +1,13 @@
+import contextlib
 import hashlib
+import io
 import json
+import socket
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 import zlib
@@ -178,6 +182,54 @@ def main():
               and "not stamped" in out and "check_library: clean" in out and "Book count unchanged: 4" in out
               and books[2]["extra"].get(cl.SENT_LABEL) in (None, "", "None"), out)
         check("send --write never prints the password", "not-real" not in out and "not-real".encode().hex() not in out, out)
+
+        fake = "FAKE-SECRET-123"
+        sleeper = [sys.executable, "-c", "import time;time.sleep(30)", "-p", fake]
+        code, out = cl.run(sleeper, check=False, secret=fake, timeout=1)
+        check("run timeout returns a result without the args", code == cl.TIMEOUT_CODE and fake not in out, out)
+        try:
+            cl.run(sleeper, secret=fake, timeout=1)
+            msg = "no error"
+        except cl.Fail as e:
+            msg = str(e) + repr(e.__cause__) + repr(e.__context__)
+        check("run timeout with check raises Fail without the args", "timed out" in msg and fake not in msg
+              and "TimeoutExpired" not in msg, msg)
+
+        hang = socket.socket()
+        hang.bind(("127.0.0.1", 0))
+        hang.listen(5)
+        held = []
+
+        def hold():
+            with contextlib.suppress(OSError):
+                for _ in range(5):
+                    held.append(hang.accept())
+
+        threading.Thread(target=hold, daemon=True).start()
+        stall = tmp / "smtp-stall.py.json"
+        stall.write_text(json.dumps({"accounts": {"reader@" + cl.KINDLE_DOMAIN: ["EPUB", True, True]},
+                                     "relay_host": "127.0.0.1", "relay_port": hang.getsockname()[1],
+                                     "encryption": "NONE", "relay_username": "nobody",
+                                     "from_": "sender@example.invalid", "relay_password": fake.encode().hex()}))
+        time.sleep(1.1)
+        old_timeout, cl.SEND_TIMEOUT = cl.SEND_TIMEOUT, 3
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                rc = cl.main(["send", str(lib), *map(str, common), "--mail-config", str(stall), "--write", "2"])
+        except BaseException as e:
+            rc = repr(e)
+        finally:
+            cl.SEND_TIMEOUT = old_timeout
+            hang.close()
+        out = buf.getvalue()
+        books = cl.list_books(lib, ["*" + cl.SENT_LABEL])
+        check("send --write on a stalled relay times out, stamps nothing and checks the library",
+              rc == 1 and "timed out" in out and "not stamped" in out and "check_library: clean" in out
+              and "Book count unchanged: 4" in out and books[2]["extra"].get(cl.SENT_LABEL) in (None, "", "None"),
+              f"rc={rc} {out}")
+        check("send --write timeout never prints the password",
+              fake not in out and fake.encode().hex() not in out and isinstance(rc, int), out)
     return 0 if all(results) else 1
 
 
