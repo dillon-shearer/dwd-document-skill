@@ -146,3 +146,7 @@ operator sets it in Calibre: Preferences > Sharing books by email (Gmail needs a
 - `calibre-smtp -r HOST --port 587 -e TLS -u USER -p PASS -a FILE -s SUBJECT FROM TO TEXT` sends one mail.
   Gmail's 25 MB limit counts the encoded message, so an EPUB above about 18 MB may still bounce; that
   shows as a failed send and the book is not stamped.
+- Gmail rejects (552 5.7.0 "potential security issue") any attachment holding a file with an executable
+  extension. Some downloaded EPUBs carry a stray root file named like a website (`oceanofpdf.com`). `send`
+  removes such files from the exported copy only and prints what it removed; if the book's OPF manifest
+  uses one, the book is not sent.

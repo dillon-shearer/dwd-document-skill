@@ -22,6 +22,10 @@ KINDLE_DOMAIN = "kindle.com"
 SENT_LABEL = "kindle_sent"
 SENT_NAME = "Sent to Kindle"
 MAX_SEND_BYTES = 25 * 1024 * 1024
+MAIL_BLOCKED_EXTS = {".ade", ".adp", ".apk", ".appx", ".bat", ".cab", ".chm", ".cmd", ".com", ".cpl", ".dll", ".dmg",
+                     ".exe", ".hta", ".img", ".ins", ".iso", ".isp", ".jar", ".jnlp", ".jse", ".lib", ".lnk", ".mde",
+                     ".msc", ".msi", ".msix", ".msp", ".mst", ".nsh", ".pif", ".ps1", ".scr", ".sct", ".shb", ".sys",
+                     ".vb", ".vbe", ".vbs", ".vhd", ".vxd", ".wsc", ".wsf", ".wsh", ".xll"}
 MIN_WORD_RATIO = 0.95
 GUI_PROCESSES = ("calibre.exe", "calibre-server.exe")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -595,6 +599,25 @@ def send_candidates(lib, rows, ids):
     return todo, skipped, has_col
 
 
+def strip_mail_blocked(epub):
+    with zipfile.ZipFile(epub) as z:
+        infos = z.infolist()
+        bad = [i.filename for i in infos if Path(i.filename).suffix.lower() in MAIL_BLOCKED_EXTS]
+        if not bad:
+            return []
+        opf = b"".join(z.read(i) for i in infos if i.filename.lower().endswith(".opf"))
+        used = [n for n in bad if re.search(rb'href="[^"]*' + re.escape(Path(n).name.encode()) + rb'"', opf)]
+        if used:
+            raise Fail("the book uses a file mail blocks: " + ", ".join(used))
+        tmp = epub.with_suffix(".strip")
+        with zipfile.ZipFile(tmp, "w") as out:
+            for i in infos:
+                if i.filename not in bad:
+                    out.writestr(i, z.read(i))
+    os.replace(tmp, epub)
+    return bad
+
+
 def cmd_send(a):
     lib = check_library_path(a.library)
     rows = load_csv(a.csv)
@@ -638,6 +661,14 @@ def cmd_send(a):
                 print(f"[{bid}] {title}: export gave {len(files)} EPUB files, not sent")
                 failed += 1
                 continue
+            try:
+                dropped = strip_mail_blocked(files[0])
+            except (Fail, zipfile.BadZipFile) as e:
+                print(f"[{bid}] {title}: {e}, not sent")
+                failed += 1
+                continue
+            if dropped:
+                print(f"[{bid}] {title}: removed from the sent copy only: {', '.join(dropped)}")
             size = files[0].stat().st_size
             if size > MAX_SEND_BYTES:
                 print(f"[{bid}] {title}: exported copy is {size / 1048576:.1f} MB, over 25 MB, not sent")
