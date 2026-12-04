@@ -1,0 +1,148 @@
+---
+name: calibre-library
+description: Clean, back up, convert and send the operator's Calibre e-book library by the approved library standard. Use for "clean my Calibre library", "audit my books", "add these new books", "convert my MOBI books" or "send my new books to Kindle".
+---
+
+# Calibre library
+
+The operator's library: `C:\Users\dills\OneDrive\Desktop\dillon_calibre_lib` (Calibre 9.8, tools in
+`C:\Program Files\Calibre2`). The standard was approved by the operator on 2026-12-03. Hard rule from
+the operator: do not mangle anything.
+
+Files here:
+
+- `books.csv`: the approved table, one row per book (`id,title,authors,series,series_index`). Authors
+  joined with ` & `. Blank series means standalone. Only the operator approves rows.
+- `calibre_lib.py`: the tool (Python standard library only). Every change goes through it.
+- `test_calibre_lib.py`: builds a throwaway library in a temp folder and checks the tool. Run by `check.py`.
+
+## Field rules
+
+| Field | Rule |
+|---|---|
+| Title | The book's own name only. No series text, no "Book 1", no "A Novel", no "A Science-Fiction Thriller", no "eARC", no brackets. Normal title case, not all caps. A number stays only when it is part of the real name ("The Rift 2"). |
+| Authors | The people who wrote it, as "First Last". Co-authors joined the Calibre way ("A & B"). Narrators, translators and editors are removed. |
+| Author sort | "Last, First". Calibre's own rule; the tool sets it (see traps). |
+| Title sort | Calibre's own rule ("Rift, The"); the tool sets it (see traps). |
+| Series | The series name, spelled the same on every book in it. Standalone books have no series. |
+| Series number | The reading order number: 1, 2, 3. Looked up, never guessed. |
+| Publisher | Empty. |
+| Tags | Empty. |
+| Kept as is | Cover, description, ISBN and other ids, publish date, language, rating. |
+
+## Safety rules (no mangling)
+
+1. Calibre must be closed while the tools run. Every writing command refuses to run while
+   `calibre.exe` or `calibre-server.exe` is running.
+2. Before any change, the whole library folder is copied to `C:\Users\dills\calibre_backups\<YYYYMMDD-HHMMSS>\`
+   (outside OneDrive) and the file count and byte total are checked.
+3. Changes go through Calibre's own command line (`calibredb`). Nobody edits `metadata.db`, the `.opf`
+   files or the folders by hand.
+4. Book files in the library are never rewritten. Calibre may rename folders and files to match the new
+   title; the content stays byte for byte the same.
+5. A MOBI book gets an EPUB added beside it. The MOBI stays. DRM is never removed: a DRM file is reported and skipped.
+6. The Kindle gets exported copies with the clean details written into the copy. The library file is not touched.
+7. Every run prints a before/after table first (dry run). Nothing is applied to a book that is not in `books.csv`.
+8. After a run, `calibredb check_library` must report no problems and the book count must be the same as before.
+9. Never print, log, save or commit the mail password or the email addresses.
+
+## The process (8 steps)
+
+Run from the repo root. `LIB` is the library path in quotes. Without `--write` every command is a dry
+run that changes nothing.
+
+```sh
+LIB="C:\Users\dills\OneDrive\Desktop\dillon_calibre_lib"
+```
+
+1. **Close Calibre.** Ask the operator to close it (check: `tasklist /FI "IMAGENAME eq calibre.exe"`).
+   Do not kill it yourself.
+2. **Audit**: list every book that breaks the rules or differs from `books.csv`, and every book not in it.
+   Exit 0 means clean.
+   ```sh
+   python .claude/skills/calibre-library/calibre_lib.py audit "$LIB"
+   ```
+3. **Plan**: for each book the audit says is "not in books.csv", look up the real title, authors, series
+   and number (publisher page, Goodreads, the series' own book list). Show the operator the proposed rows
+   and add them to `books.csv` only after the operator approves. Then preview:
+   ```sh
+   python .claude/skills/calibre-library/calibre_lib.py apply "$LIB"
+   ```
+4. **Back up** (apply, convert and send also do this themselves with `--write`, before their first change):
+   ```sh
+   python .claude/skills/calibre-library/calibre_lib.py backup "$LIB"
+   ```
+5. **Apply** the approved rows (backup, check_library first, `calibredb set_metadata` per book, then verify):
+   ```sh
+   python .claude/skills/calibre-library/calibre_lib.py apply "$LIB" --write
+   ```
+6. **Convert**: any book in `books.csv` with no EPUB gets one made from its MOBI. Each EPUB must be a
+   valid zip, have a cover, have at least 1 table of contents entry and at least 95% of the MOBI's
+   words, or it is skipped and reported, never added.
+   ```sh
+   python .claude/skills/calibre-library/calibre_lib.py convert "$LIB"
+   python .claude/skills/calibre-library/calibre_lib.py convert "$LIB" --write
+   ```
+7. **Verify**: audit exits 0, and the apply/convert output said `check_library: clean` and
+   `Book count unchanged`.
+   ```sh
+   python .claude/skills/calibre-library/calibre_lib.py audit "$LIB"
+   "C:\Program Files\Calibre2\calibredb.exe" check_library --csv --library-path "$LIB"
+   ```
+8. **Send**: export clean EPUB copies and email each to the single `@kindle.com` address in Calibre's
+   email settings. A book is stamped in the `#kindle_sent` ("Sent to Kindle") date column only after
+   its email went through, and stamped books are never sent again. With `--write` it backs up the
+   library first, and at the end runs `check_library` and checks the book count. Give book ids to send only some.
+   Books not in `books.csv`, not clean, with no EPUB, or over 25 MB are skipped and listed.
+   ```sh
+   python .claude/skills/calibre-library/calibre_lib.py send "$LIB"
+   python .claude/skills/calibre-library/calibre_lib.py send "$LIB" --write
+   python .claude/skills/calibre-library/calibre_lib.py send "$LIB" --write 38 39
+   ```
+
+Tell the operator after sending: the Kindle shows emailed books as separate titles (no series grouping),
+and older copies sent before stay until deleted at Amazon > Manage Your Content and Devices > Docs.
+
+Options on every command: `--csv PATH` (other table), `--backup-root PATH` (other backup folder);
+`send` also takes `--mail-config PATH`. The test uses these to stay in a temp folder.
+
+## Mail settings
+
+`send` reads Calibre's own settings at run time from `%APPDATA%\calibre\smtp.py.json`: `relay_host`,
+`relay_port`, `encryption`, `relay_username`, `from_`, the one key of `accounts` ending in `@kindle.com`,
+and `relay_password`. Calibre stores the password as the hex of its UTF-8 bytes (`as_hex_unicode`);
+`bytes.fromhex(v).decode("utf-8")` gives the same result as Calibre's `from_hex_unicode`. The password is
+passed to `calibre-smtp.exe -p` only and scrubbed from any error text. If mail is not set up, the
+operator sets it in Calibre: Preferences > Sharing books by email (Gmail needs an app password).
+
+## Calibre command line notes (9.8, checked on this machine)
+
+- `calibredb list --for-machine -f title,authors,author_sort,series,series_index,publisher,tags,formats`
+  gives JSON. Empty series and publisher keys are missing, not empty. `authors` is one string joined with
+  ` & `. Title sort is not a list field: use `-f template --template "{sort}"`. Custom columns are listed
+  as `*label`; an unset datetime comes back as the string `"None"`.
+- `calibredb set_metadata ID --field name:value` sets one field; `--field publisher:` and `--field tags:`
+  clear them, `--field series:` removes the series (the old series number stays, harmless).
+  Field names: `set_metadata --list-fields` (title sort is `sort`).
+- `set_metadata` does not recompute author sort or title sort when you change authors or title. The tool
+  computes both with Calibre's own functions (`calibre-debug -c` with `authors_to_sort_string` and
+  `title_sort`) and sets them in the same call.
+- `set_metadata` renames the book folder and file to the new title (old empty author folders are removed).
+  The file content is unchanged.
+- `calibredb check_library` first vacuums `metadata.db` (it writes). Use `--csv`: empty output (apart
+  from the "Vacuuming database..." line) means clean. Run it only in write mode.
+- Only one Calibre program may use any library at a time. When `calibre.exe` or another `calibredb`
+  (even on a different library) is running, calibredb exits 1 with "Another calibre program such as
+  calibre-server.exe or the main calibre program is running". Never run two tool commands at once.
+- `calibredb add_custom_column kindle_sent "Sent to Kindle" datetime`; `set_custom` takes the label
+  without `#` (`set_custom kindle_sent ID 2026-12-03T21:30:00`, local time). With `#` it fails.
+- `calibredb export ID --to-dir D --single-dir --formats epub --dont-write-opf --dont-save-cover --dont-save-extra-files`
+  writes the library details into the copy. The file is named from the title sort and authors with `:`
+  turned into `_` (e.g. `Rift_ A Science-Fiction Thriller, The - ...epub`), so the tool exports each book
+  to its own folder and takes the one EPUB there.
+- `ebook-convert in.mobi out.epub --no-default-epub-cover`: without that flag a missing cover is replaced
+  by a generated one and the cover check would pass falsely. DRM: the MOBI header encryption field is
+  checked first; ebook-convert also fails with a DRM error.
+- `calibre-smtp -r HOST --port 587 -e TLS -u USER -p PASS -a FILE -s SUBJECT FROM TO TEXT` sends one mail.
+  Gmail's 25 MB limit counts the encoded message, so an EPUB above about 18 MB may still bounce; that
+  shows as a failed send and the book is not stamped.
