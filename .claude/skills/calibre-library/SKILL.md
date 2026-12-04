@@ -30,6 +30,23 @@ Files here:
 | Tags | Empty. |
 | Kept as is | Cover, description, ISBN and other ids, publish date, language, rating. |
 
+## Kindle title rule (sent copy only)
+
+The copy emailed to the Kindle gets a series-first title, so the Kindle library sorted by Title shows
+each series in reading order. The library and `books.csv` keep the clean title above; only the exported
+temp copy is changed (title and title sort, set with `ebook-meta.exe`), and its file is named the same
+(characters Windows does not allow become `_`), because Amazon sometimes takes the shown title from the
+file name. The rule comes from `books.csv` (`kindle_title` in `calibre_lib.py`):
+
+- Book with a series: `<series> <number> - <title>`, e.g. `The Sun Eater 1 - Empire of Silence`,
+  `The Rift 2 - The Rift 2`.
+- The number is zero-padded to the width of the series' largest number in `books.csv`, so a series
+  that reaches 10 books becomes `01`..`10` and Title sort stays in order.
+- Book with no series: the plain title (`Influx`).
+
+Kindle collections cannot be set by email or by Calibre (Amazon has no way to do it for emailed books),
+so this title rule is the only grouping.
+
 ## Safety rules (no mangling)
 
 1. Calibre must be closed while the tools run. Every writing command refuses to run while
@@ -93,15 +110,21 @@ LIB="C:\Users\dills\OneDrive\Desktop\dillon_calibre_lib"
    email settings. A book is stamped in the `#kindle_sent` ("Sent to Kindle") date column only after
    its email went through, and stamped books are never sent again. With `--write` it backs up the
    library first, and at the end runs `check_library` and checks the book count. Give book ids to send only some.
-   Books not in `books.csv`, not clean, with no EPUB, or over 25 MB are skipped and listed.
+   Books not in `books.csv`, not clean, with no EPUB, or over 25 MB are skipped and listed. The dry run
+   prints each book's Kindle title (see the Kindle title rule).
+   `--resend` also sends books already stamped and re-stamps them after the email goes through; it works
+   with or without book ids. Use it when the Kindle title rule or a book file changed after the book was sent.
    ```sh
    python .claude/skills/calibre-library/calibre_lib.py send "$LIB"
    python .claude/skills/calibre-library/calibre_lib.py send "$LIB" --write
    python .claude/skills/calibre-library/calibre_lib.py send "$LIB" --write 38 39
+   python .claude/skills/calibre-library/calibre_lib.py send "$LIB" --resend
+   python .claude/skills/calibre-library/calibre_lib.py send "$LIB" --write --resend 34
    ```
 
-Tell the operator after sending: the Kindle shows emailed books as separate titles (no series grouping),
-and older copies sent before stay until deleted at Amazon > Manage Your Content and Devices > Docs.
+Tell the operator after sending: sort the Kindle library by Title to get each series in order. Amazon
+never replaces an older copy, so copies sent before stay until deleted at Amazon > Manage Your Content
+and Devices > Docs.
 
 Options on every command: `--csv PATH` (other table), `--backup-root PATH` (other backup folder);
 `send` also takes `--mail-config PATH`. The test uses these to stay in a temp folder.

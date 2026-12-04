@@ -80,7 +80,24 @@ def book_hashes(lib):
                   for p in Path(lib).rglob("*") if p.suffix.lower() in (".epub", ".mobi"))
 
 
+def kindle_title_checks():
+    rows = {1: {"title": "Empire of Silence", "authors": ["A"], "series": "The Sun Eater", "series_index": 1.0},
+            2: {"title": "The Rift 2", "authors": ["B"], "series": "The Rift", "series_index": 2.0},
+            3: {"title": "Influx", "authors": ["C"], "series": "", "series_index": None}}
+    check("kindle title puts series and number first",
+          cl.kindle_title(rows[1], rows) == "The Sun Eater 1 - Empire of Silence"
+          and cl.kindle_title(rows[2], rows) == "The Rift 2 - The Rift 2", [cl.kindle_title(r, rows) for r in rows.values()])
+    check("kindle title of a standalone book is the plain title", cl.kindle_title(rows[3], rows) == "Influx")
+    ten = {i: {"title": f"Part {i}", "authors": ["D"], "series": "Long Saga", "series_index": float(i)} for i in range(1, 11)}
+    got = [cl.kindle_title(ten[i], ten) for i in range(1, 11)]
+    check("kindle title pads a series of 10 books to 01..10",
+          got[0] == "Long Saga 01 - Part 1" and got[9] == "Long Saga 10 - Part 10" and got == sorted(got), got)
+    check("kindle file name replaces characters Windows does not allow",
+          cl.safe_filename('A: B/C?') == "A_ B_C_", cl.safe_filename('A: B/C?'))
+
+
 def main():
+    kindle_title_checks()
     if not (cl.CALIBRE_DIR / "calibredb.exe").exists():
         print(f"SKIP calibre-library: Calibre not installed at {cl.CALIBRE_DIR}")
         return 0
@@ -261,6 +278,30 @@ def main():
         except cl.Fail as e:
             msg = str(e)
         check("strip_mail_blocked refuses a blocked file the book uses", "run.exe" in msg, msg)
+
+        rows = cl.load_csv(csv_path)
+        out_dir = tmp / "export1"
+        out_dir.mkdir()
+        db(lib, "export", 1, "--to-dir", out_dir, "--single-dir", "--formats", "epub",
+           "--dont-write-opf", "--dont-save-cover", "--dont-save-extra-files")
+        copy = cl.prepare_copy(next(out_dir.glob("*.epub")), cl.kindle_title(rows[1], rows))
+        _, meta = cl.run([cl.exe("ebook-meta.exe"), str(copy)])
+        meta_title = next((l.split(":", 1)[1].strip() for l in meta.splitlines() if l.startswith("Title ")), "")
+        books = cl.list_books(lib)
+        check("prepared copy has the Kindle title and file name, library title unchanged",
+              meta_title == "Test Saga 1 - Tiny Test" and copy.name == "Test Saga 1 - Tiny Test.epub"
+              and books[1]["title"] == "Tiny Test" and books[1]["sort"] == "Tiny Test", f"{meta_title} {copy.name} {books[1]}")
+
+        db(lib, "set_custom", cl.SENT_LABEL, 2, "2026-12-03T10:00:00")
+        rc, out = tool("send", lib, *common, "--mail-config", mail)
+        check("send dry run skips a stamped book", rc == 0 and "[2] Sample Standalone: already sent" in out
+              and "Kindle title: Test Saga 1 - Tiny Test" in out, out)
+        rc, out = tool("send", lib, *common, "--mail-config", mail, "--resend")
+        check("send --resend dry run lists the stamped book", rc == 0 and "already sent" not in out
+              and "Kindle title: Sample Standalone" in out and "Dry run" in out, out)
+        rc, out = tool("send", lib, *common, "--mail-config", mail, "--resend", "2")
+        check("send --resend with ids lists only that book", rc == 0 and "[2]" in out and "[1]" not in out
+              and "1 book(s) to send" in out, out)
     return 0 if all(results) else 1
 
 

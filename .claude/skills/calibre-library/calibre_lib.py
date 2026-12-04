@@ -565,7 +565,27 @@ def custom_columns(lib):
     return {l.rsplit(" (", 1)[0].strip() for l in out.splitlines() if l.strip().endswith(")")}
 
 
-def send_candidates(lib, rows, ids):
+def kindle_title(row, rows):
+    if not row["series"]:
+        return row["title"]
+    width = max(len(str(int(r["series_index"]))) for r in rows.values() if r["series"] == row["series"])
+    whole, dot, frac = fmt_index(row["series_index"]).partition(".")
+    return f"{row['series']} {whole.zfill(width)}{dot}{frac} - {row['title']}"
+
+
+def safe_filename(name):
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).rstrip(" .") or "book"
+
+
+def prepare_copy(epub, title):
+    run([exe("ebook-meta.exe"), str(epub), "-t", title, "--title-sort", title])
+    dest = epub.with_name(safe_filename(title) + ".epub")
+    if dest != epub:
+        os.replace(epub, dest)
+    return dest
+
+
+def send_candidates(lib, rows, ids, resend=False):
     cols = custom_columns(lib)
     has_col = SENT_LABEL in cols
     books = list_books(lib, ["*" + SENT_LABEL] if has_col else [])
@@ -584,7 +604,7 @@ def send_candidates(lib, rows, ids):
             skipped.append(f"[{bid}] {b['title']}: details differ from books.csv, run apply first")
             continue
         sent = b["extra"].get(SENT_LABEL) if has_col else None
-        if sent and sent != "None":
+        if sent and sent != "None" and not resend:
             skipped.append(f"[{bid}] {b['title']}: already sent {sent}")
             continue
         epub = next((f for f in b["formats"] if f.lower().endswith(".epub")), None)
@@ -595,7 +615,7 @@ def send_candidates(lib, rows, ids):
         if size > MAX_SEND_BYTES:
             skipped.append(f"[{bid}] {b['title']}: EPUB is {size / 1048576:.1f} MB, over the 25 MB mail limit")
             continue
-        todo.append((bid, b["title"], " & ".join(b["authors"]), size))
+        todo.append((bid, b["title"], " & ".join(b["authors"]), size, kindle_title(rows[bid], rows)))
     return todo, skipped, has_col
 
 
@@ -621,15 +641,15 @@ def strip_mail_blocked(epub):
 def cmd_send(a):
     lib = check_library_path(a.library)
     rows = load_csv(a.csv)
-    todo, skipped, has_col = send_candidates(lib, rows, a.ids)
+    todo, skipped, has_col = send_candidates(lib, rows, a.ids, a.resend)
     try:
         s, missing = mail_settings(a.mail_config)
         print(f"Mail: {s['host']}:{s['port']} {s['enc']}, to {mask(s['to'])}" + (f", missing: {', '.join(missing)}" if missing else ""))
     except Fail as e:
         s, missing = None, ["settings"]
         print(f"Mail: {e}")
-    for bid, title, authors, size in todo:
-        print(f"[{bid}] {title} - {authors} ({size / 1048576:.1f} MB)")
+    for bid, title, authors, size, ktitle in todo:
+        print(f"[{bid}] {title} - {authors} ({size / 1048576:.1f} MB) -> Kindle title: {ktitle}")
     for l in skipped:
         print("skip " + l)
     print(f"\n{len(todo)} book(s) to send.")
@@ -651,7 +671,7 @@ def cmd_send(a):
     secret = bytes.fromhex(s["hex"]).decode("utf-8")
     sent = failed = 0
     with tempfile.TemporaryDirectory(prefix="calibre-send-") as tmp:
-        for bid, title, authors, _ in todo:
+        for bid, title, authors, _, ktitle in todo:
             d = Path(tmp) / str(bid)
             d.mkdir()
             calibredb(lib, "export", str(bid), "--to-dir", str(d), "--single-dir", "--formats", "epub",
@@ -662,6 +682,7 @@ def cmd_send(a):
                 failed += 1
                 continue
             try:
+                files[0] = prepare_copy(files[0], ktitle)
                 dropped = strip_mail_blocked(files[0])
             except (Fail, zipfile.BadZipFile) as e:
                 print(f"[{bid}] {title}: {e}, not sent")
@@ -713,6 +734,7 @@ def main(argv=None):
         if name == "send":
             sp.add_argument("ids", nargs="*", type=int, help="only these book ids")
             sp.add_argument("--mail-config", default=str(MAIL_CONFIG), help="Calibre mail settings file")
+            sp.add_argument("--resend", action="store_true", help="also send books already stamped in #kindle_sent")
         sp.set_defaults(fn=fn)
     a = p.parse_args(argv)
     try:
