@@ -153,6 +153,18 @@ def check_calibre_library():
     return "PASS", f"test_calibre_lib.py passes {len(lines)} checks"
 
 
+def check_kindle_cloud():
+    script = ROOT / ".claude" / "skills" / "calibre-library" / "test_kindle_cloud.py"
+    if not script.exists():
+        return "SKIP", "test_kindle_cloud.py not present"
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+    lines = run.stdout.splitlines()
+    if run.returncode != 0:
+        bad = [l for l in lines if l.startswith("FAIL")] or [run.stderr.strip().splitlines()[-1] if run.stderr.strip() else "exit " + str(run.returncode)]
+        return "FAIL", "test_kindle_cloud.py: " + "; ".join(bad)
+    return "PASS", f"test_kindle_cloud.py passes {len(lines)} matching checks with no network"
+
+
 def main():
     checks = [
         ("skill-frontmatter", check_skill),
@@ -164,6 +176,7 @@ def main():
         ("xlsx-sample", check_xlsx),
         ("html-sample", check_html),
         ("calibre-library", check_calibre_library),
+        ("kindle-cloud", check_kindle_cloud),
     ]
     failed = False
     for name, fn in checks:
