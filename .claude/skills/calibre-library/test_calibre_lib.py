@@ -1,0 +1,168 @@
+import hashlib
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+import zlib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import calibre_lib as cl
+
+SCRIPT = HERE / "calibre_lib.py"
+WORDS = ("river stone lantern harbor meadow signal copper window garden thunder "
+         "pilot canvas orbit marble forest engine silver valley").split()
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(ok)
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else f": {detail}"))
+
+
+def tool(*args):
+    p = subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", creationflags=cl.NO_WINDOW)
+    return p.returncode, p.stdout + p.stderr
+
+
+def db(lib, *args):
+    return cl.calibredb(lib, *map(str, args))
+
+
+def png(w, h):
+    raw = b"".join(b"\x00" + bytes([40, 90, 160]) * w for _ in range(h))
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def make_epub(path):
+    chapters = []
+    for c in range(1, 4):
+        text = " ".join(WORDS[(i * 7 + c) % len(WORDS)] for i in range(400))
+        chapters.append(f'<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter {c}</title></head>'
+                        f'<body><h1>Chapter {c}</h1><p>{text}.</p></body></html>')
+    manifest = "".join(f'<item id="c{i}" href="c{i}.xhtml" media-type="application/xhtml+xml"/>' for i in range(1, 4))
+    spine = "".join(f'<itemref idref="c{i}"/>' for i in range(1, 4))
+    nav = "".join(f'<navPoint id="n{i}" playOrder="{i}"><navLabel><text>Chapter {i}</text></navLabel><content src="c{i}.xhtml"/></navPoint>' for i in range(1, 4))
+    opf = ('<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="uid">'
+           '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Tiny</dc:title><dc:creator>Test</dc:creator>'
+           '<dc:language>en</dc:language><dc:identifier id="uid">tiny-test-book</dc:identifier><meta name="cover" content="cover"/></metadata>'
+           f'<manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="cover" href="cover.png" media-type="image/png"/>{manifest}</manifest>'
+           f'<spine toc="ncx">{spine}</spine></package>')
+    ncx = ('<?xml version="1.0" encoding="utf-8"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">'
+           '<head><meta name="dtb:uid" content="tiny-test-book"/></head><docTitle><text>Tiny</text></docTitle>'
+           f'<navMap>{nav}</navMap></ncx>')
+    container = ('<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                 '<rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        z.writestr("META-INF/container.xml", container)
+        z.writestr("content.opf", opf)
+        z.writestr("toc.ncx", ncx)
+        z.writestr("cover.png", png(120, 160))
+        for i, html in enumerate(chapters, 1):
+            z.writestr(f"c{i}.xhtml", html)
+
+
+def book_hashes(lib):
+    return sorted(hashlib.sha256(p.read_bytes()).hexdigest()
+                  for p in Path(lib).rglob("*") if p.suffix.lower() in (".epub", ".mobi"))
+
+
+def main():
+    if not (cl.CALIBRE_DIR / "calibredb.exe").exists():
+        print(f"SKIP calibre-library: Calibre not installed at {cl.CALIBRE_DIR}")
+        return 0
+    with tempfile.TemporaryDirectory(prefix="calibre-lib-test-") as tmp:
+        tmp = Path(tmp)
+        epub, mobi, lib = tmp / "tiny.epub", tmp / "tiny.mobi", tmp / "lib"
+        make_epub(epub)
+        cl.run([cl.exe("ebook-convert.exe"), str(epub), str(mobi)])
+        lib.mkdir()
+        db(lib, "add", epub, "-t", "Tiny Test (Test Saga Book 1)", "-a", "Ann Writer & Bob Narrator", "-T", "tag1,tag2")
+        db(lib, "add", "-d", epub, "-t", "SAMPLE STANDALONE: A Novel", "-a", "Writer, Ann")
+        db(lib, "add", "-d", mobi, "-t", "Mobi Only", "-a", "Ann Writer", "-s", "Test Saga", "-S", "2")
+        db(lib, "add", "-d", epub, "-t", "Stray Book", "-a", "Some One", "-T", "keep")
+        db(lib, "set_metadata", "1", "--field", "publisher:Acme")
+        csv_path = tmp / "books.csv"
+        csv_path.write_text("id,title,authors,series,series_index\n"
+                            "1,Tiny Test,Ann Writer,Test Saga,1\n"
+                            "2,Sample Standalone,Ann Writer,,\n"
+                            "3,Mobi Only,Ann Writer,Test Saga,2\n", encoding="ascii")
+        mail = tmp / "smtp.py.json"
+        mail.write_text(json.dumps({"accounts": {"reader@" + cl.KINDLE_DOMAIN: ["EPUB", True, True]},
+                                    "relay_host": "smtp.invalid", "relay_port": 587, "encryption": "TLS",
+                                    "relay_username": "sender@example.invalid", "from_": "sender@example.invalid"}))
+        common = ["--csv", csv_path, "--backup-root", tmp / "backups"]
+
+        rc, out = tool("audit", lib, *common)
+        check("audit lists messy books and exits non-zero",
+              rc == 1 and all(f"[{i}]" in out for i in (1, 2, 4)) and "not in books.csv" in out, out)
+        check("audit flags bad author and tags", "Bob Narrator" in out and "tag1" in out and "publisher" in out, out)
+
+        dbfile = lib / "metadata.db"
+        before = (dbfile.stat().st_size, dbfile.stat().st_mtime_ns)
+        rc, out = tool("apply", lib, *common)
+        after = (dbfile.stat().st_size, dbfile.stat().st_mtime_ns)
+        check("apply dry run prints before/after and changes nothing",
+              rc == 0 and "before" in out and "after" in out and "Dry run" in out and before == after, out)
+
+        rc, out = tool("send", lib, *common, "--mail-config", mail)
+        check("send dry run skips books not yet clean", rc == 0 and "run apply first" in out and "Dry run" in out, out)
+
+        if cl.gui_running():
+            print("SKIP write steps: Calibre is running on this machine")
+            return 0 if all(results) else 1
+
+        hashes = book_hashes(lib)
+        rc, out = tool("apply", lib, *common, "--write")
+        check("apply --write succeeds with clean check_library", rc == 0 and "check_library: clean" in out
+              and "Book count unchanged: 4" in out and "Backup OK" in out, out)
+        books = cl.list_books(lib)
+        check("apply set title, authors, series", books[1]["title"] == "Tiny Test" and books[1]["authors"] == ["Ann Writer"]
+              and books[1]["series"] == "Test Saga" and books[2]["title"] == "Sample Standalone", books)
+        check("apply fixed author sort and title sort", books[2]["author_sort"] == "Writer, Ann"
+              and books[1]["author_sort"] == "Writer, Ann" and books[2]["sort"] == "Sample Standalone", books)
+        check("apply cleared publisher and tags", not books[1]["publisher"] and not books[1]["tags"], books[1])
+        check("apply left the book not in books.csv alone",
+              books[4]["title"] == "Stray Book" and books[4]["tags"] == ["keep"], books[4])
+        check("apply left book files byte for byte", book_hashes(lib) == hashes)
+        backups = list((tmp / "backups").iterdir())
+        check("apply made a backup first", len(backups) == 1 and (backups[0] / "metadata.db").exists(), backups)
+
+        rc, out = tool("audit", lib, *common)
+        check("audit after apply lists only the book not in books.csv",
+              rc == 1 and "[4]" in out and not any(f"[{i}]" in out for i in (1, 2, 3)), out)
+
+        time.sleep(1.1)
+        rc, out = tool("backup", lib, *common)
+        check("backup copies the library with matching file count",
+              rc == 0 and "Backup OK" in out and len(list((tmp / "backups").iterdir())) == 2, out)
+
+        rc, out = tool("convert", lib, *common)
+        check("convert dry run lists the MOBI-only book", rc == 0 and "[3] Mobi Only: MOBI -> EPUB" in out, out)
+        rc, out = tool("convert", lib, *common, "--write")
+        fmts = sorted(Path(f).suffix.lower() for f in cl.list_books(lib)[3]["formats"])
+        check("convert --write adds a checked EPUB and keeps the MOBI",
+              rc == 0 and "EPUB added" in out and fmts == [".epub", ".mobi"], out)
+
+        rc, out = tool("send", lib, *common, "--mail-config", mail)
+        check("send dry run lists clean books and skips the stray one",
+              rc == 0 and all(f"[{i}]" in out for i in (1, 2, 3)) and "[4]" in out and "not in books.csv" in out
+              and "Dry run" in out, out)
+        check("send dry run hides the address", "reader@" not in out and "r***@" in out, out)
+        rc, out = tool("send", lib, *common, "--mail-config", mail, "2")
+        check("send dry run limited to given ids", rc == 0 and "[2]" in out and "[1]" not in out, out)
+        check("send dry run created no column", cl.SENT_LABEL not in cl.custom_columns(lib))
+    return 0 if all(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

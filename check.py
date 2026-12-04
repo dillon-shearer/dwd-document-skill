@@ -139,6 +139,20 @@ def check_html():
     return "PASS", f"check_html.py passes {len(lines)} checks on assets/dwd-report.html"
 
 
+def check_calibre_library():
+    script = ROOT / ".claude" / "skills" / "calibre-library" / "test_calibre_lib.py"
+    if not script.exists():
+        return "SKIP", "test_calibre_lib.py not present"
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+    lines = run.stdout.splitlines()
+    if lines and lines[0].startswith("SKIP"):
+        return "SKIP", lines[0][5:]
+    if run.returncode != 0:
+        bad = [l for l in lines if l.startswith("FAIL")] or [run.stderr.strip().splitlines()[-1] if run.stderr.strip() else "exit " + str(run.returncode)]
+        return "FAIL", "test_calibre_lib.py: " + "; ".join(bad)
+    return "PASS", f"test_calibre_lib.py passes {len(lines)} checks"
+
+
 def main():
     checks = [
         ("skill-frontmatter", check_skill),
@@ -149,6 +163,7 @@ def main():
         ("md-sample", check_md),
         ("xlsx-sample", check_xlsx),
         ("html-sample", check_html),
+        ("calibre-library", check_calibre_library),
     ]
     failed = False
     for name, fn in checks:
