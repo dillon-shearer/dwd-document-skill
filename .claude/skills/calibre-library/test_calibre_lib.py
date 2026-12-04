@@ -230,6 +230,37 @@ def main():
               f"rc={rc} {out}")
         check("send --write timeout never prints the password",
               fake not in out and fake.encode().hex() not in out and isinstance(rc, int), out)
+
+        marked = tmp / "marked.epub"
+        make_epub(marked)
+        with zipfile.ZipFile(marked, "a") as z:
+            z.writestr("site.com", "site.com" + chr(10))
+        with zipfile.ZipFile(marked) as z:
+            before = {i.filename: z.read(i) for i in z.infolist()}
+        dropped = cl.strip_mail_blocked(marked)
+        with zipfile.ZipFile(marked) as z:
+            after = {i.filename: z.read(i) for i in z.infolist()}
+            first = z.infolist()[0]
+        check("strip_mail_blocked drops a stray .com file and keeps the rest byte for byte",
+              dropped == ["site.com"] and after == {k: v for k, v in before.items() if k != "site.com"}
+              and first.filename == "mimetype" and first.compress_type == zipfile.ZIP_STORED, f"{dropped} {list(after)}")
+        check("strip_mail_blocked leaves a clean EPUB alone", cl.strip_mail_blocked(epub) == [])
+        used = tmp / "used.epub"
+        make_epub(used)
+        with zipfile.ZipFile(used) as z:
+            parts = {i.filename: z.read(i) for i in z.infolist()}
+        parts["content.opf"] = parts["content.opf"].replace(
+            b"</manifest>", b'<item id="x" href="run.exe" media-type="application/octet-stream"/></manifest>')
+        parts["run.exe"] = b"x"
+        with zipfile.ZipFile(used, "w") as z:
+            for k, v in parts.items():
+                z.writestr(k, v)
+        try:
+            cl.strip_mail_blocked(used)
+            msg = "no error"
+        except cl.Fail as e:
+            msg = str(e)
+        check("strip_mail_blocked refuses a blocked file the book uses", "run.exe" in msg, msg)
     return 0 if all(results) else 1
 
 
