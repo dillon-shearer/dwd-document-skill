@@ -15,6 +15,8 @@ Files here:
   joined with ` & `. Blank series means standalone. Only the operator approves rows.
 - `calibre_lib.py`: the tool (Python standard library only). Every change goes through it.
 - `test_calibre_lib.py`: builds a throwaway library in a temp folder and checks the tool. Run by `check.py`.
+- `kindle_cloud.py`: lists and deletes emailed Kindle Docs at Amazon (see Kindle cloud below).
+- `test_kindle_cloud.py`: checks its matching and delete logic with no network. Run by `check.py`.
 
 ## Field rules
 
@@ -124,10 +126,54 @@ LIB="C:\Users\dills\OneDrive\Desktop\dillon_calibre_lib"
 
 Tell the operator after sending: sort the Kindle library by Title to get each series in order. Amazon
 never replaces an older copy, so copies sent before stay until deleted at Amazon > Manage Your Content
-and Devices > Docs.
+and Devices > Docs (`kindle_cloud.py delete`, see Kindle cloud below).
 
 Options on every command: `--csv PATH` (other table), `--backup-root PATH` (other backup folder);
 `send` also takes `--mail-config PATH`. The test uses these to stay in a temp folder.
+
+## Kindle cloud (delete old emailed copies)
+
+Amazon keeps every emailed copy, so a resent book shows up twice on the Kindle. `kindle_cloud.py` lets an
+agent list and delete emailed Docs at Amazon > Manage Your Content and Devices > Docs, so the operator does
+not have to. Amazon has no API: the tool drives headless Chrome (no window) with a Chrome profile the
+operator signed in to, `C:\Users\dills\kindle_agent_profile` (outside the repo and OneDrive), and calls
+the Docs page's own requests from inside the page. Python standard library only.
+
+```sh
+python .claude/skills/calibre-library/kindle_cloud.py check
+python .claude/skills/calibre-library/kindle_cloud.py list
+python .claude/skills/calibre-library/kindle_cloud.py delete 34
+python .claude/skills/calibre-library/kindle_cloud.py delete --write 34
+```
+
+- `check`: exit 0 and "signed in" when the Docs page loads. Otherwise exit 1 and print the sign-in command.
+- `list`: read only. Every emailed Doc as title | author | date added, all pages.
+- `delete [ids]`: dry run unless `--write`. Picks Docs whose title and author match a `books.csv` row
+  (no ids: every row) and prints what it would delete and what it leaves alone. A title matches as the
+  plain title, the title sort ("Rift, The"), the Kindle title, or any of those followed by
+  ` - <authors>` (books emailed before the Kindle title rule show as "Title - Author"). The author must be
+  the row's authors or its first author (Amazon keeps only the first). Only `KindlePDoc` items are ever
+  touched, never purchased books. `--write` deletes, then lists again (up to 90 s, because Amazon's list
+  lags a few seconds) and exits 1 if a picked Doc is still there or Amazon refused it.
+
+Resend order (a fixed file or a new title rule): delete the old copy first, then send again.
+
+```sh
+python .claude/skills/calibre-library/kindle_cloud.py delete 34
+python .claude/skills/calibre-library/kindle_cloud.py delete --write 34
+python .claude/skills/calibre-library/calibre_lib.py send "$LIB" --write --resend 34
+```
+
+If `check` says not signed in (Amazon showed a sign-in, code or captcha page), stop: never type a
+password or try to get past it. Ask the operator to paste this line into PowerShell, sign in, tick
+"Keep me signed in", check the Docs list shows, then close that Chrome window fully:
+
+```powershell
+& "C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="C:\Users\dills\kindle_agent_profile" "https://www.amazon.com/hz/mycd/digital-console/contentlist/pdocs/dateDsc/"
+```
+
+The tool refuses to run while that profile is open in Chrome, because a second Chrome on the same profile
+would hand the job to the open window. Never copy the profile folder or print cookies or tokens.
 
 ## Mail settings
 
