@@ -302,6 +302,40 @@ def main():
         rc, out = tool("send", lib, *common, "--mail-config", mail, "--resend", "2")
         check("send --resend with ids lists only that book", rc == 0 and "[2]" in out and "[1]" not in out
               and "1 book(s) to send" in out, out)
+        mailed = []
+        real_run = cl.run
+
+        def fake_mail(args, *a, **k):
+            if not str(args[0]).endswith("calibre-smtp.exe"):
+                return real_run(args, *a, **k)
+            attached = Path(args[args.index("-a") + 1])
+            _, info = real_run([cl.exe("ebook-meta.exe"), str(attached)])
+            mailed.append((attached.name, next((l.split(":", 1)[1].strip() for l in info.splitlines() if l.startswith("Title ")), "")))
+            return 0, ""
+
+        time.sleep(1.1)
+        cl.run = fake_mail
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                rc = cl.main(["send", str(lib), *map(str, common), "--mail-config", str(stall), "--write", "--resend", "2"])
+        finally:
+            cl.run = real_run
+        stamp = cl.list_books(lib, ["*" + cl.SENT_LABEL])[2]["extra"].get(cl.SENT_LABEL)
+        check("send --write --resend attaches the Kindle-titled copy and re-stamps the book",
+              rc == 0 and mailed == [("Sample Standalone.epub", "Sample Standalone")]
+              and not str(stamp).startswith("2026-12-03T10:00") and "1 sent, 0 failed" in buf.getvalue(),
+              f"rc={rc} {mailed} {stamp} {buf.getvalue()}")
+        mailed.clear()
+        time.sleep(1.1)
+        cl.run = fake_mail
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = cl.main(["send", str(lib), *map(str, common), "--mail-config", str(stall), "--write", "--resend", "1"])
+        finally:
+            cl.run = real_run
+        check("send --write attaches the series-first title and file name",
+              rc == 0 and mailed == [("Test Saga 1 - Tiny Test.epub", "Test Saga 1 - Tiny Test")], f"rc={rc} {mailed}")
     return 0 if all(results) else 1
 
 
