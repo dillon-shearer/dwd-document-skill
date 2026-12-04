@@ -148,10 +148,13 @@ def main():
 
         rc, out = tool("convert", lib, *common)
         check("convert dry run lists the MOBI-only book", rc == 0 and "[3] Mobi Only: MOBI -> EPUB" in out, out)
+        time.sleep(1.1)
         rc, out = tool("convert", lib, *common, "--write")
         fmts = sorted(Path(f).suffix.lower() for f in cl.list_books(lib)[3]["formats"])
         check("convert --write adds a checked EPUB and keeps the MOBI",
               rc == 0 and "EPUB added" in out and fmts == [".epub", ".mobi"], out)
+        check("convert --write made a backup first",
+              "Backup OK" in out and len(list((tmp / "backups").iterdir())) == 3, out)
 
         rc, out = tool("send", lib, *common, "--mail-config", mail)
         check("send dry run lists clean books and skips the stray one",
@@ -161,6 +164,20 @@ def main():
         rc, out = tool("send", lib, *common, "--mail-config", mail, "2")
         check("send dry run limited to given ids", rc == 0 and "[2]" in out and "[1]" not in out, out)
         check("send dry run created no column", cl.SENT_LABEL not in cl.custom_columns(lib))
+
+        dead = tmp / "smtp-dead.py.json"
+        dead.write_text(json.dumps({"accounts": {"reader@" + cl.KINDLE_DOMAIN: ["EPUB", True, True]},
+                                    "relay_host": "127.0.0.1", "relay_port": 1, "encryption": "NONE",
+                                    "relay_username": "nobody", "from_": "sender@example.invalid",
+                                    "relay_password": "not-real".encode().hex()}))
+        time.sleep(1.1)
+        rc, out = tool("send", lib, *common, "--mail-config", dead, "--write", "2")
+        books = cl.list_books(lib, ["*" + cl.SENT_LABEL])
+        check("send --write backs up, fails on a dead relay, stamps nothing and checks the library",
+              rc == 1 and "Backup OK" in out and len(list((tmp / "backups").iterdir())) == 4
+              and "not stamped" in out and "check_library: clean" in out and "Book count unchanged: 4" in out
+              and books[2]["extra"].get(cl.SENT_LABEL) in (None, "", "None"), out)
+        check("send --write never prints the password", "not-real" not in out and "not-real".encode().hex() not in out, out)
     return 0 if all(results) else 1
 
 

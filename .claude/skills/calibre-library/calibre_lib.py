@@ -469,6 +469,7 @@ def cmd_convert(a):
         return 0
     refuse_if_gui()
     before_count = len(books)
+    do_backup(lib, a.backup_root)
     added, failed = [], []
     for bid, title, mobi in todo:
         with tempfile.TemporaryDirectory(prefix=f"calibre-conv-{bid}-") as tmp:
@@ -605,6 +606,8 @@ def cmd_send(a):
     if not todo:
         return 0
     refuse_if_gui()
+    before_count = len(list_books(lib))
+    do_backup(lib, a.backup_root)
     if not has_col:
         calibredb(lib, "add_custom_column", SENT_LABEL, SENT_NAME, "datetime")
         if SENT_LABEL not in custom_columns(lib):
@@ -642,7 +645,8 @@ def cmd_send(a):
             print(f"[{bid}] {title}: sent, stamped {stamp}")
             sent += 1
     print(f"\n{sent} sent, {failed} failed.")
-    return 1 if failed else 0
+    rc = verify_count_and_clean(lib, before_count)
+    return 1 if failed or rc else 0
 
 
 def main(argv=None):

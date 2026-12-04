@@ -68,7 +68,7 @@ LIB="C:\Users\dills\OneDrive\Desktop\dillon_calibre_lib"
    ```sh
    python .claude/skills/calibre-library/calibre_lib.py apply "$LIB"
    ```
-4. **Back up** (apply and convert also do this themselves before any change):
+4. **Back up** (apply, convert and send also do this themselves with `--write`, before their first change):
    ```sh
    python .claude/skills/calibre-library/calibre_lib.py backup "$LIB"
    ```
@@ -91,7 +91,8 @@ LIB="C:\Users\dills\OneDrive\Desktop\dillon_calibre_lib"
    ```
 8. **Send**: export clean EPUB copies and email each to the single `@kindle.com` address in Calibre's
    email settings. A book is stamped in the `#kindle_sent` ("Sent to Kindle") date column only after
-   its email went through, and stamped books are never sent again. Give book ids to send only some.
+   its email went through, and stamped books are never sent again. With `--write` it backs up the
+   library first, and at the end runs `check_library` and checks the book count. Give book ids to send only some.
    Books not in `books.csv`, not clean, with no EPUB, or over 25 MB are skipped and listed.
    ```sh
    python .claude/skills/calibre-library/calibre_lib.py send "$LIB"
