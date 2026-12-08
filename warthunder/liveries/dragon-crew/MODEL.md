@@ -14,11 +14,74 @@ This folder is the model. It holds everything that is the same on every plane:
 | `insignia.svg` | The unit shield with the slashed zero (fin badge) |
 | `dragon.svg` | The top-view dragon (opens in a browser as a preview) |
 | `kill.svg` | One kill mark |
+| `devil-company.json` | The locked Devil Company design: the operator's picker JSON (see "Devil Company skin") |
+| `devil.svg` | Devil Company art: the devil, devil head, trident and star, drawn here from the books' description |
 
 A plane adds one placement file, `warthunder/jets/<jet>.json`, and nothing else. `warthunder/livery.py`
 builds the skin from the model plus the placement; nothing is painted by hand. The finished reference
 build is the MiG-21 Bison (`jets/mig-21_bison.json`, renders in `warthunder/out/final/`). The README
 (`warthunder/README.md`) has every command and every key; this file says what to build and why.
+
+## Devil Company skin (locked 2026-12-08)
+
+A second skin next to the Dragon Crew skin, in the colors of Hadrian Marlowe's Red Company ("Devil
+Company") from Christopher Ruocchio's Sun Eater novels. The operator chose it in the design picker and
+locked it on 2026-12-08: "lock it, and hold ALL design choices". The design is
+`devil-company.json`, the picker's own JSON (format `dragon-crew-picker`, version 3). It is the single
+source of truth: every value below comes from it, and nothing may be added, dropped or changed without the
+operator saying so. The Dragon Crew sections further down stay as they are for the existing
+`0OPS-Dragon-Crew-<jet>` skins.
+
+To see it: build the picker (`python warthunder/picker.py`, see `warthunder/README.md` "Design picker"),
+open it, paste `devil-company.json` into the box at the bottom and press Load. To change it: change it in
+the picker, Copy selections, and save the JSON over `devil-company.json` with the date in the commit.
+
+livery.py does not build this design yet; building it is a separate step the operator starts, plane by
+plane.
+
+### Devil Company settings at a glance (2026-12-08)
+
+| Item | Setting |
+|---|---|
+| Skin name | `O0PS-Devil-Company-<jet>` (`scope.name`), kept as a second skin; the Dragon Crew skin stays (`scope.mode` second) |
+| Planes | All four with a `UserSkins/template_*` folder: MiG-21 Bison, F-5E FCU, Su-30MKK, Gripen C; the Gripen first |
+| Base | Jet black `#050506`, metallic finish (roughness 0.3, metalness 1). No texture, no fade, no second shade |
+| Panel lines, wear | The game's panel lines lightened a little (+5, as today); weathering 0.12 |
+| Main color | Devil Company red `#9e1b22`, satin |
+| Accent | Dark blood red `#5e0d12`, candy (not used by any marking in this design) |
+| Trim | The main red (nose cone) |
+| Wings | Hadrian's seraph wings, no dragon: feathered wings in ghost black (the base black in gloss) with thin red feather outlines and shafts (1 cm), fitted to each wing outline root to tip, on the Gripen canards too |
+| Underside | The same seraph wings underneath as a ghost: gloss feathers on the black with faint lines |
+| Leading edges | A red labyrinth (Greek key) stripe along each wing leading edge, top and bottom |
+| Fin | The devil capering with a raised trident, solid red on a black field, in a shield with a labyrinth border on the sides and base and no top band, red frame outline 2.5. Size 1.55, fitted inside each fin's outline. No slashed zero in the badge, no fin tip, no fin band, no tail number |
+| By the pilot | "0OPS" with a slashed zero over "DEVIL COMPANY", Castellar, red satin, size 1.2, under the canopy, both sides, with 5 red trident kill marks above |
+| Motto | "THE SWORD, OUR ORATOR" (the Marlowe motto) split over the wing backs: "THE SWORD," on the left wing, "OUR ORATOR" on the right, in red, size 1.15, cut out of the feathers where they cross, reading from the chase camera |
+| Nose | Nose cone red, whole cone, solid; pitot red |
+| Tips | No wingtip and no tailplane tip bands |
+| Stencils | Full set (no step, rescue, danger, fuel, jet intake) in light grey |
+| Stores | Black with red noses |
+| Not painted | Canopy glass, tyres and wheels, nozzle petals, as on the Dragon Crew skin |
+| Nothing else | No cheat line, no anti-glare panel, no intake markings, no fuselage side art |
+
+### Devil Company design rules (2026-12-08)
+
+1. `devil-company.json` is the design. Build every selection in it; where a selection cannot be built as
+   a user skin, say so on the ticket and build the nearest thing.
+2. A War Thunder user skin carries color, smoothness, metalness and normal-map detail only. "Ghost"
+   means the same color with a different smoothness and metalness.
+3. One look on every plane: the seraph wings are fitted to each plane's own wing outline by fit.py from
+   the mesh, not by hand numbers.
+4. The pilot lettering, as the picker shows it, reads "0OPS" (slashed zero first). The skin name is
+   `O0PS` (letter O, then zero; the operator, 2026-12-08). Ask the operator before lettering it
+   differently.
+5. Art is drawn in this repo from the books' written description; no published or fan art is copied or
+   traced.
+
+Dropped on the way (2026-12-07 to 2026-12-08), so do not bring them back without the operator: the red
+dragon versions (v1 to v3, the detailed, line-art and wings-only dragons); the plumage feather pattern
+over the whole top (pass 1 to 4), its framed spine panels, its Greek-key leading edges and its sword
+down the spine; the v4 changes to the sketch wings (sword, black motto band, double-line edges); the
+splinter texture and the anti-glare patch; the slashed-zero shield on the fin; white trim.
 
 ## Settings at a glance
 

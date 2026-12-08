@@ -1,0 +1,2114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dragon Crew picker</title>
+<style>
+:root { --bg: #16171a; --panel: #1e2024; --line: #33363c; --fg: #e6e6e6; --dim: #9a9ea6; --acc: #c8202a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.35 "Segoe UI", Arial, sans-serif; }
+#app { display: flex; height: 100vh; }
+#panel { width: 430px; min-width: 430px; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 10px 12px 40px; }
+#panel h1 { font-size: 16px; margin: 4px 0 2px; }
+#panel .sub { color: var(--dim); font-size: 12px; margin-bottom: 8px; }
+details { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; background: #191b1f; }
+summary { cursor: pointer; padding: 7px 10px; font-weight: 600; }
+.fields { display: grid; grid-template-columns: 150px 1fr; gap: 5px 8px; padding: 2px 10px 8px; align-items: center; }
+.fields label { color: var(--dim); }
+select, input[type=text], input[type=number], textarea { width: 100%; background: #101114; color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 5px; font: inherit; }
+input[type=color] { width: 100%; height: 26px; background: #101114; border: 1px solid var(--line); border-radius: 4px; padding: 1px; }
+input[type=range] { width: 100%; }
+textarea.note { display: block; width: calc(100% - 20px); margin: 0 10px 10px; min-height: 38px; resize: vertical; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 10px 10px; }
+button { background: #2a2d33; color: var(--fg); border: 1px solid #444852; border-radius: 4px; padding: 5px 10px; font: inherit; cursor: pointer; }
+button:hover { border-color: #777; }
+button.on { background: var(--acc); border-color: var(--acc); }
+#main { flex: 1; position: relative; min-width: 0; }
+#view { width: 100%; height: 100%; display: block; }
+#hud { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+#views { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+#msg { position: absolute; right: 12px; top: 12px; color: var(--dim); max-width: 46%; text-align: right; }
+#json { min-height: 140px; font-family: Consolas, monospace; font-size: 11px; }
+.hint { color: var(--dim); font-size: 12px; padding: 0 10px 8px; }
+.wide { grid-column: 1 / 3; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <h1>Dragon Crew picker, iteration 3</h1>
+    <div class="sub">Pick the new look. The model updates as you change anything. Drag to orbit, wheel to zoom, double click to reset. (?) marks an option whose look in game is uncertain. When done: write notes, press Copy selections and paste the JSON as the answer on the ticket.</div>
+    <div id="groups"></div>
+    <details open>
+      <summary>General notes and selections</summary>
+      <textarea id="general" class="note" placeholder="Anything else about the design"></textarea>
+      <div class="row"><button id="copy">Copy selections</button><button id="load">Restore from the JSON below</button></div>
+      <div class="hint" id="status">The JSON below holds every selection and every note. Paste a saved JSON here and press Restore to bring a state back.</div>
+      <textarea id="json" class="note" spellcheck="false"></textarea>
+    </details>
+  </aside>
+  <div id="main">
+    <canvas id="view"></canvas>
+    <div id="hud"></div>
+    <div id="views"></div>
+    <div id="msg"></div>
+  </div>
+</div>
+<script>
+window.PLANES = [];
+window.ART = null;
+</script>
+<script>
+"use strict";
+const VERSION = 3;
+const PLANES = window.PLANES || [];
+const ART = window.ART;
+
+const SW = {
+  black: "#0a0a0b", jet: "#050506", soft: "#151517", warm: "#141110", gunmetal: "#2b2e33", graphite: "#3a3d42",
+  navy: "#0d1a2e", oxblood: "#2a0b0e", devil: "#9e1b22", blood: "#5e0d12", scarlet: "#c8202a", white: "#f0f0f0",
+  silver: "#b8bcc2", chrome: "#e6e8ec", gold: "#c9a13b", blue: "#1f4fa8", teal: "#127a7a", purple: "#5b2a86", grey: "#8a8d92"
+};
+const FINISH = { matte: [0.85, 0], satin: [0.55, 0], gloss: [0.12, 0], metallic: [0.3, 1], chrome: [0.05, 1], candy: [0.1, 0.55] };
+const BASE_COLORS = [["black", "Flat black #0a0a0b (current)"], ["jet", "Jet black"], ["soft", "Soft black"], ["warm", "Warm black"], ["gunmetal", "Gunmetal"], ["graphite", "Graphite"], ["navy", "Deep navy"], ["oxblood", "Oxblood, near black red"], ["custom", "Custom"]];
+const PAL_COLORS = [["devil", "Devil Company red"], ["blood", "Dark blood red"], ["scarlet", "Bright scarlet"], ["white", "White"], ["silver", "Silver"], ["chrome", "Chrome (?)"], ["gold", "Gold"], ["blue", "Blue"], ["teal", "Teal"], ["purple", "Purple"], ["black", "Black"], ["custom", "Custom"]];
+const FIN_OPTS = [["matte", "Matte"], ["satin", "Satin"], ["gloss", "Gloss"], ["metallic", "Metallic (?)"], ["chrome", "Chrome (?)"], ["candy", "Candy: color over metal, gloss (?)"]];
+const FIN_INH = [["inherit", "Same as its color"]].concat(FIN_OPTS);
+const REFS = [["main", "Main color"], ["accent", "Accent color"], ["trim", "Trim color"], ["white", "White"], ["silver", "Silver"], ["gold", "Gold"], ["black", "Black (base)"]];
+const REFS_NONE = [["none", "None"]].concat(REFS);
+const FONTS = [["Bahnschrift", "Bahnschrift SemiBold (current)"], ["Bahnschrift Condensed", "Bahnschrift Condensed"], ["Castellar", "Castellar (imperial capitals)"], ["Engravers MT", "Engravers MT"], ["Old English Text MT", "Old English"], ["Stencil", "Stencil"], ["Impact", "Impact"], ["Algerian", "Algerian"], ["Georgia", "Georgia Bold"], ["Arial Black", "Arial Black"], ["Oswald", "Oswald Bold"], ["Barlow Condensed", "Barlow Condensed ExtraBold"], ["Roboto Slab", "Roboto Slab Bold"]];
+const PATTERNS = [["solid", "Solid"], ["stripes", "Stripes"], ["chevron", "Chevron"]];
+
+const SCHEMA = [
+  { id: "presets", title: "Presets", fields: [] },
+  { id: "base", title: "Base", fields: [
+    { k: "color", label: "Color", opts: BASE_COLORS, dc: "jet", cur: "black" },
+    { k: "custom", label: "Custom color", type: "color", dc: "#101012", cur: "#101012" },
+    { k: "finish", label: "Finish", opts: FIN_OPTS, dc: "gloss", cur: "satin" },
+    { k: "texture", label: "Surface texture", opts: [["none", "None (current)"], ["carbon", "Carbon weave (?)"], ["scales", "Tone-on-tone dragon scales (?)"], ["splinter", "Ghost splinter"], ["hex", "Hex (?)"], ["labyrinth", "Labyrinth meander, from the Red Company standard (?)"]], dc: "carbon", cur: "none" },
+    { k: "texture_look", label: "Texture shows as", opts: [["tone", "A second shade"], ["gloss", "Gloss only (ghost)"], ["both", "Shade and gloss"]], dc: "both", cur: "tone" },
+    { k: "texture_scale", label: "Texture size", type: "range", min: 0.5, max: 4, step: 0.1, dc: 1.5, cur: 1 },
+    { k: "texture_strength", label: "Texture strength", type: "range", min: 0, max: 1, step: 0.05, dc: 0.3, cur: 0.5 },
+    { k: "fade", label: "Fade or gradient", opts: [["none", "None (current)"], ["belly", "Different belly, soft edge"], ["aft", "Fades to the second color aft"], ["forward", "Fades to the second color forward"], ["top", "Second color along the top"]], dc: "none", cur: "none" },
+    { k: "fade_color", label: "Fade color", opts: [["gunmetal", "Gunmetal"], ["graphite", "Graphite"], ["navy", "Deep navy"], ["oxblood", "Oxblood"], ["blood", "Dark blood red"], ["soft", "Soft black"], ["custom", "Custom"]], dc: "oxblood", cur: "gunmetal" },
+    { k: "fade_custom", label: "Custom fade color", type: "color", dc: "#2a0b0e", cur: "#2b2e33" },
+    { k: "fade_strength", label: "Fade strength", type: "range", min: 0, max: 1, step: 0.05, dc: 0.6, cur: 0.6 },
+    { k: "panel_lines", label: "Panel lines", opts: [["hidden", "Hidden"], ["faint", "Faint"], ["current", "Lightened a little (current, +5)"], ["strong", "Strong"], ["inked", "Dark inked"]], dc: "current", cur: "current" },
+    { k: "weathering", label: "Weathering", type: "range", min: 0, max: 1, step: 0.02, dc: 0.12, cur: 0.12 }
+  ]},
+  { id: "palette", title: "Palette", fields: [
+    { k: "main", label: "Main marking color", opts: PAL_COLORS, dc: "devil", cur: "white" },
+    { k: "main_custom", label: "Custom main", type: "color", dc: "#9e1b22", cur: "#f0f0f0" },
+    { k: "main_finish", label: "Main finish", opts: FIN_OPTS, dc: "gloss", cur: "satin" },
+    { k: "accent", label: "Second accent color", opts: PAL_COLORS, dc: "blood", cur: "white" },
+    { k: "accent_custom", label: "Custom accent", type: "color", dc: "#5e0d12", cur: "#f0f0f0" },
+    { k: "accent_finish", label: "Accent finish", opts: FIN_OPTS, dc: "candy", cur: "satin" },
+    { k: "trim", label: "Trim color (tips, nose cone, pitot)", opts: [["white", "White (current)"], ["main", "Main color"], ["accent", "Accent color"], ["silver", "Silver"], ["gold", "Gold"], ["custom", "Custom"]], dc: "main", cur: "white" },
+    { k: "trim_custom", label: "Custom trim", type: "color", dc: "#9e1b22", cur: "#f0f0f0" },
+    { k: "trim_finish", label: "Trim finish", opts: FIN_INH, dc: "inherit", cur: "inherit" }
+  ]},
+  { id: "emblem", title: "Emblem", fields: [
+    { k: "design", label: "Design", opts: [["devil", "Devil Company: devil capering, trident raised"], ["devil_head", "Devil Company: devil head"], ["trident", "Devil Company: trident alone"], ["pitchfork", "Red Company: trident through a star"], ["zero", "Current slashed-zero shield"]], dc: "devil", cur: "zero" },
+    { k: "frame", label: "Frame", opts: [["shield", "In a shield (current shape)"], ["shield_lab", "Shield with labyrinth border"], ["disc", "In a disc"], ["disc_lab", "Disc with labyrinth border"], ["none", "Free standing"], ["shield_lab_open", "Shield, labyrinth on the sides and base, no top band (v2)"]], dc: "shield", cur: "shield" },
+    { k: "zero", label: "Slashed zero", opts: [["none", "Not in the emblem"], ["beside", "Small zero shield next to the emblem"], ["inside", "Slashed zero inside the emblem, figure in front"], ["trident", "Inside the emblem, the trident is its slash"]], dc: "beside", cur: "none" },
+    { k: "style", label: "Figure drawn as", opts: [["fill", "Solid fill"], ["outline", "Outline only"], ["both", "Fill with an outline"]], dc: "fill", cur: "fill" },
+    { k: "color", label: "Figure color", opts: REFS, dc: "main", cur: "white" },
+    { k: "field", label: "Shield or disc field", opts: [["black", "Black (base)"], ["main", "Main color"], ["accent", "Accent color"], ["white", "White"]], dc: "black", cur: "black" },
+    { k: "outline_color", label: "Frame outline color", opts: REFS, dc: "main", cur: "white" },
+    { k: "outline", label: "Frame outline width", type: "range", min: 0, max: 9, step: 0.5, dc: 3.5, cur: 3.5 },
+    { k: "finish", label: "Emblem finish", opts: FIN_INH, dc: "inherit", cur: "inherit" }
+  ]},
+  { id: "shape", title: "Dragon shape", fields: [
+    { k: "style", label: "Drawing", opts: [["current", "Current solid silhouette"], ["detailed", "Detailed: wing bones, membrane, spine, scales"], ["lineart", "Line art"], ["skeletal", "Skeletal"], ["seraph", "Seraph wings, feathered, no dragon (Hadrian's black seraph-wing armor) (v2)"], ["none", "No dragon (v2)"]], dc: "detailed", cur: "current" },
+    { k: "anatomy", label: "Anatomy", opts: [["fan", "Thin body, fanned wings (v1)"], ["real", "Realistic: body joined at the wing roots, curved tapered fingers, shallow membrane (v2)"]], dc: "fan", cur: "fan" },
+    { k: "bones", label: "Wing bones", opts: [["loud", "In the second tone (v1)"], ["quiet", "Quiet: a shade darker than the membrane (v2)"], ["gloss", "Gloss only, same color (?)"], ["none", "No bones"]], dc: "loud", cur: "loud" },
+    { k: "head", label: "Head", opts: [["wedge", "Wedge snout (current)"], ["horned", "Long horned head"], ["crested", "Crested, frilled"], ["jaws", "Open jaws"]], dc: "horned", cur: "wedge" },
+    { k: "horns", label: "Horns", opts: [["swept", "Swept back (current)"], ["curled", "Curled"], ["long", "Long and straight"], ["none", "None"]], dc: "long", cur: "swept" },
+    { k: "tail_end", label: "Tail end", opts: [["spade", "Diamond spade (current)"], ["arrow", "Arrow head"], ["trident", "Trident, Devil Company (redrawn in v2)"], ["split", "Forked"], ["none", "Plain point"]], dc: "trident", cur: "spade" }
+  ]},
+  { id: "coverage", title: "Dragon coverage", fields: [
+    { k: "span", label: "Wings", opts: [["current", "Current size (about 65% of the span)"], ["large", "Large (about 80%)"], ["full", "Fill each wing from root to tip"]], dc: "full", cur: "current" },
+    { k: "body", label: "Body", opts: [["current", "Current length"], ["spine", "Along the whole spine"], ["none", "No body: wings only, the same on every plane (v3)"], ["fixed", "Fixed body: the same shape on every plane, scaled to the wingspan (v3)"]], dc: "spine", cur: "current" },
+    { k: "fin_tail", label: "Tail up the fin", opts: [["off", "No"], ["on", "Yes, up the fin leading edge"]], dc: "off", cur: "off" },
+    { k: "canards", label: "On the canards", opts: [["off", "No"], ["on", "Yes (Gripen; the others have none)"]], dc: "on", cur: "off" },
+    { k: "underside", label: "On the underside", opts: [["none", "No (current)"], ["same", "Same dragon underneath"], ["ghost", "Ghost dragon underneath (gloss only)"]], dc: "none", cur: "none" },
+    { k: "sides", label: "On the fuselage sides", opts: [["none", "No (current)"], ["claws", "Claw marks behind the cockpit"], ["scales", "Scale band along the sides (?)"]], dc: "none", cur: "none" }
+  ]},
+  { id: "pose", title: "Dragon wing pose", fields: [
+    { k: "pose", label: "Wings", opts: [["straight", "Straight out (current)"], ["swept", "Swept with the leading edge"], ["fitted", "Fitted to each wing outline"]], dc: "fitted", cur: "straight" }
+  ]},
+  { id: "fill", title: "Dragon fill", fields: [
+    { k: "fill", label: "Fill", opts: [["solid", "Solid (current)"], ["two_tone", "Two tone: body and bones, membrane in the second color"], ["gradient", "Gradient to the second color at the tips"], ["scales", "Scale texture"], ["outline", "Outline only"], ["ghost", "Ghost: base color, different gloss"]], dc: "two_tone", cur: "solid" },
+    { k: "color", label: "Dragon color", opts: [["main", "Main color"], ["white", "White (current)"], ["accent", "Accent color"], ["trim", "Trim color"], ["silver", "Silver"], ["gold", "Gold"]], dc: "main", cur: "white" },
+    { k: "color2", label: "Second tone", opts: REFS, dc: "accent", cur: "accent" },
+    { k: "finish", label: "Dragon finish", opts: FIN_INH, dc: "inherit", cur: "inherit" },
+    { k: "edge", label: "Edge line color", opts: REFS_NONE, dc: "none", cur: "none" },
+    { k: "edge_width", label: "Edge line width (cm)", type: "range", min: 0, max: 8, step: 0.5, dc: 2, cur: 2 },
+    { k: "eye", label: "Eye accent", opts: REFS_NONE, dc: "gold", cur: "none" }
+  ]},
+  { id: "fin", title: "Fin", fields: [
+    { k: "emblem", label: "Fin emblem", opts: [["emblem", "The emblem above"], ["zero", "Current slashed-zero shield"], ["none", "None"]], dc: "emblem", cur: "zero" },
+    { k: "size", label: "Emblem size", type: "range", min: 0.5, max: 2.2, step: 0.05, dc: 1.6, cur: 1 },
+    { k: "position", label: "Emblem position", opts: [["center", "Centered (current)"], ["high", "Higher"], ["low", "Lower"], ["fit", "Fitted inside each fin's outline, same on every plane (v3)"]], dc: "center", cur: "center" },
+    { k: "tip", label: "Fin tip", opts: REFS_NONE, dc: "main", cur: "none" },
+    { k: "tip_height", label: "Fin tip height (m)", type: "range", min: 0.1, max: 0.8, step: 0.05, dc: 0.3, cur: 0.3 },
+    { k: "band", label: "Fin band", opts: [["none", "None"], ["main", "Main color"], ["accent", "Accent color"], ["trim", "Trim color"], ["labyrinth", "Labyrinth band in main color"]], dc: "none", cur: "none" },
+    { k: "number", label: "Tail number", opts: [["none", "None (current)"], ["text", "Text below"]], dc: "none", cur: "none" },
+    { k: "number_text", label: "Tail number text", type: "text", dc: "00", cur: "00" },
+    { k: "number_color", label: "Tail number color", opts: REFS, dc: "main", cur: "white" }
+  ]},
+  { id: "pilot", title: "Pilot marking", fields: [
+    { k: "wording", label: "Wording", opts: [["0ops", "\"0OPS\" kept (current)"], ["joined", "\"0OPS\" joined by DEVIL COMPANY"], ["devil", "Replaced by DEVIL COMPANY"], ["red", "Replaced by RED COMPANY"], ["custom", "Custom text"]], dc: "joined", cur: "0ops" },
+    { k: "custom_text", label: "Custom text", type: "text", dc: "0OPS", cur: "0OPS" },
+    { k: "lettering", label: "\"0OPS\" lettering place", opts: [["pilot", "By the pilot (current)"], ["under", "Under the fin emblem as well"], ["inside", "Inside the fin emblem as well"]], dc: "pilot", cur: "pilot" },
+    { k: "slashed", label: "Zero in the lettering", opts: [["yes", "Slashed (current)"], ["no", "Plain zero"]], dc: "yes", cur: "yes" },
+    { k: "font", label: "Font", opts: FONTS, dc: "Castellar", cur: "Bahnschrift" },
+    { k: "size", label: "Size", type: "range", min: 0.6, max: 2.2, step: 0.05, dc: 1.15, cur: 1 },
+    { k: "color", label: "Color", opts: REFS, dc: "main", cur: "white" },
+    { k: "finish", label: "Finish", opts: FIN_INH, dc: "inherit", cur: "inherit" },
+    { k: "kills", label: "Kill marks", type: "number", min: 0, max: 30, dc: 5, cur: 5 },
+    { k: "kill_style", label: "Kill mark style", opts: [["jet", "Current jet mark"], ["trident", "Trident"], ["devil_head", "Devil head"], ["star", "Star"]], dc: "trident", cur: "jet" },
+    { k: "position", label: "Position", opts: [["canopy", "Under the canopy (current)"], ["aft", "Further aft"], ["low", "Lower on the side"]], dc: "canopy", cur: "canopy" }
+  ]},
+  { id: "tips", title: "Tips and nose", fields: [
+    { k: "wing", label: "Wingtips", opts: [["on", "On (current)"], ["off", "Off"]], dc: "on", cur: "on" },
+    { k: "wing_color", label: "Wingtip color", opts: REFS, dc: "trim", cur: "trim" },
+    { k: "wing_width", label: "Wingtip width (x current)", type: "range", min: 0.5, max: 3, step: 0.1, dc: 1, cur: 1 },
+    { k: "wing_pattern", label: "Wingtip pattern", opts: PATTERNS, dc: "chevron", cur: "solid" },
+    { k: "tail", label: "Tailplane or canard tips", opts: [["on", "On (current)"], ["off", "Off"]], dc: "on", cur: "on" },
+    { k: "tail_color", label: "Tail tip color", opts: REFS, dc: "trim", cur: "trim" },
+    { k: "tail_width", label: "Tail tip width (x current)", type: "range", min: 0.5, max: 3, step: 0.1, dc: 1, cur: 1 },
+    { k: "tail_pattern", label: "Tail tip pattern", opts: PATTERNS, dc: "solid", cur: "solid" },
+    { k: "nose", label: "Nose cone", opts: [["on", "On (current)"], ["off", "Off"]], dc: "on", cur: "on" },
+    { k: "nose_color", label: "Nose cone color", opts: REFS, dc: "trim", cur: "trim" },
+    { k: "nose_width", label: "Share of the cone painted", type: "range", min: 0.2, max: 1, step: 0.05, dc: 1, cur: 1 },
+    { k: "nose_pattern", label: "Nose pattern", opts: [["solid", "Solid"], ["stripes", "Rings"], ["chevron", "Chevron"]], dc: "solid", cur: "solid" },
+    { k: "pitot", label: "Pitot", opts: [["on", "On (current)"], ["off", "Off"]], dc: "on", cur: "on" },
+    { k: "pitot_color", label: "Pitot color", opts: REFS, dc: "trim", cur: "trim" }
+  ]},
+  { id: "extras", title: "Extras", fields: [
+    { k: "cheatline", label: "Cheat line", opts: REFS_NONE, dc: "none", cur: "none" },
+    { k: "cheatline_style", label: "Cheat line style", opts: [["thin", "Thin"], ["double", "Double"], ["tapered", "Tapered"]], dc: "tapered", cur: "thin" },
+    { k: "antiglare", label: "Anti-glare panel", opts: [["none", "None (current)"], ["matte", "Matte base color"], ["matte_grey", "Matte dark grey"]], dc: "matte", cur: "none" },
+    { k: "le_stripe", label: "Leading-edge stripe", opts: REFS_NONE, dc: "none", cur: "none" },
+    { k: "le_style", label: "Leading-edge stripe style", opts: [["solid", "Solid"], ["labyrinth", "Labyrinth meander, the Red Company border (v2)"]], dc: "solid", cur: "solid" },
+    { k: "intake", label: "Intake markings", opts: [["none", "None (current)"], ["chevron", "Warning chevrons in the trim color"]], dc: "none", cur: "none" },
+    { k: "stencils", label: "Stencils", opts: [["none", "None (current)"], ["few", "A few (no step, rescue)"], ["full", "Full set"]], dc: "few", cur: "none" },
+    { k: "stencil_color", label: "Stencil color", opts: [["grey", "Light grey"], ["main", "Main color"], ["white", "White"]], dc: "grey", cur: "grey" },
+    { k: "motto", label: "Motto", opts: [["none", "None (current)"], ["sword", "THE SWORD, OUR ORATOR (Marlowe motto)"], ["custom", "Custom text"]], dc: "none", cur: "none" },
+    { k: "motto_text", label: "Custom motto", type: "text", dc: "THE SWORD, OUR ORATOR", cur: "THE SWORD, OUR ORATOR" },
+    { k: "motto_place", label: "Motto place", opts: [["fin", "On the fin under the emblem"], ["side", "Under the pilot marking"], ["wings", "Split on the wing backs, reads from the chase camera (v2)"], ["wings_fin", "Wing backs and the fin (v2)"]], dc: "fin", cur: "fin" },
+    { k: "motto_cross", label: "Motto over the dragon", opts: [["cut", "Cut out of the dragon where they cross (v2)"], ["over", "Motto color everywhere"]], dc: "cut", cur: "cut" },
+    { k: "motto_size", label: "Wing motto size", type: "range", min: 0.5, max: 1.6, step: 0.05, dc: 1, cur: 1 },
+    { k: "motto_color", label: "Motto color", opts: REFS, dc: "main", cur: "white" }
+  ]},
+  { id: "stores", title: "Stores and pylons", fields: [
+    { k: "style", label: "Stores", opts: [["plain", "Plain base (current)"], ["noses", "Accent noses"], ["bands", "Accent bands"]], dc: "noses", cur: "plain" },
+    { k: "color", label: "Store accent color", opts: REFS, dc: "main", cur: "white" }
+  ]},
+  { id: "scope", title: "Scope", fields: [
+    { k: "planes", label: "Update", opts: [["all", "All planes with a template_* folder in UserSkins: Bison, F-5E, Su-30MKK, Gripen C"], ["new", "Only new planes (Gripen and later)"]], dc: "all", cur: "all" },
+    { k: "first", label: "Build first", opts: [["gripen", "Gripen C"], ["bison", "MiG-21 Bison"], ["f5", "F-5E FCU"], ["su30", "Su-30MKK"]], dc: "gripen", cur: "bison" },
+    { k: "mode", label: "Current skin", opts: [["replace", "Replace it"], ["second", "Keep it, add this as a second skin"]], dc: "replace", cur: "replace" },
+    { k: "name", label: "Skin name", type: "text", dc: "0OPS-Dragon-Crew-{jet}", cur: "0OPS-Dragon-Crew-{jet}" }
+  ]}
+];
+
+const KEYS = [];
+SCHEMA.forEach(g => g.fields.forEach(f => KEYS.push(g.id + "." + f.k)));
+const PRESETS = { devil: {}, current: {} };
+SCHEMA.forEach(g => g.fields.forEach(f => { PRESETS.devil[g.id + "." + f.k] = f.dc; PRESETS.current[g.id + "." + f.k] = f.cur; }));
+const V1 = {"base.color": "jet", "base.custom": "#101012", "base.finish": "metallic", "base.texture": "splinter", "base.texture_look": "gloss", "base.texture_scale": 1.6, "base.texture_strength": 0.3, "base.fade": "none", "base.fade_color": "oxblood", "base.fade_custom": "#c83241", "base.fade_strength": 0.2, "base.panel_lines": "current", "base.weathering": 0.12, "palette.main": "devil", "palette.main_custom": "#9e1b22", "palette.main_finish": "satin", "palette.accent": "blood", "palette.accent_custom": "#5e0d12", "palette.accent_finish": "candy", "palette.trim": "main", "palette.trim_custom": "#9e1b22", "palette.trim_finish": "inherit", "emblem.design": "devil", "emblem.frame": "shield_lab", "emblem.zero": "none", "emblem.style": "fill", "emblem.color": "main", "emblem.field": "black", "emblem.outline_color": "main", "emblem.outline": 2.5, "emblem.finish": "inherit", "shape.style": "detailed", "shape.head": "wedge", "shape.horns": "curled", "shape.tail_end": "trident", "coverage.span": "full", "coverage.body": "spine", "coverage.fin_tail": "off", "coverage.canards": "on", "coverage.underside": "ghost", "coverage.sides": "none", "pose.pose": "fitted", "fill.fill": "solid", "fill.color": "main", "fill.color2": "accent", "fill.finish": "inherit", "fill.edge": "none", "fill.edge_width": 1.5, "fill.eye": "gold", "fin.emblem": "emblem", "fin.size": 1.55, "fin.position": "center", "fin.tip": "none", "fin.tip_height": 0.3, "fin.band": "none", "fin.number": "none", "fin.number_text": "00", "fin.number_color": "main", "pilot.wording": "joined", "pilot.custom_text": "O0PS", "pilot.lettering": "pilot", "pilot.slashed": "yes", "pilot.font": "Castellar", "pilot.size": 1.2, "pilot.color": "main", "pilot.finish": "inherit", "pilot.kills": 5, "pilot.kill_style": "trident", "pilot.position": "canopy", "tips.wing": "off", "tips.wing_color": "trim", "tips.wing_width": 1, "tips.wing_pattern": "solid", "tips.tail": "off", "tips.tail_color": "trim", "tips.tail_width": 1, "tips.tail_pattern": "solid", "tips.nose": "on", "tips.nose_color": "trim", "tips.nose_width": 1, "tips.nose_pattern": "solid", "tips.pitot": "on", "tips.pitot_color": "main", "extras.cheatline": "none", "extras.cheatline_style": "tapered", "extras.antiglare": "matte", "extras.le_stripe": "none", "extras.intake": "none", "extras.stencils": "full", "extras.stencil_color": "grey", "extras.motto": "sword", "extras.motto_text": "THE SWORD, OUR ORATOR", "extras.motto_place": "fin", "extras.motto_color": "main", "stores.style": "noses", "stores.color": "main", "scope.planes": "all", "scope.mode": "second", "scope.name": "O0PS-Devil-Company-[plane_name]"};
+PRESETS.v1 = Object.assign({}, PRESETS.devil, V1);
+PRESETS.v2 = Object.assign({}, PRESETS.v1, { "emblem.frame": "shield_lab_open", "shape.anatomy": "real", "shape.bones": "quiet", "extras.motto_place": "wings", "extras.motto_cross": "cut", "scope.first": "gripen" });
+PRESETS.v3 = Object.assign({}, PRESETS.v2, { "coverage.body": "none", "base.texture": "none", "extras.antiglare": "none", "fill.finish": "satin", "fin.position": "fit" });
+PRESETS.v3line = Object.assign({}, PRESETS.v3, { "shape.style": "lineart" });
+PRESETS.hadrian = Object.assign({}, PRESETS.v3, { "shape.style": "seraph", "fill.fill": "ghost", "fill.edge": "main", "fill.edge_width": 1, "emblem.design": "pitchfork", "extras.le_stripe": "main", "extras.le_style": "labyrinth" });
+const PRESET_LIST = [["v3", "Iteration 3 (start)"], ["v3line", "Iteration 3, line art wings"], ["hadrian", "Hadrian"], ["v2", "Iteration 2"], ["v1", "Your picks, v1"], ["devil", "Devil Company"], ["current", "Current look"]];
+const S = Object.assign({}, PRESETS.v3);
+const NOTES = {};
+let PLANE = PLANES.length ? (PLANES.find(p => p.id === "saab_jas39c_south_africa") || PLANES[0]).id : null;
+let presetName = "v3";
+
+function hexRgb(h) { h = h.replace("#", ""); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16) / 255); }
+function rgbHex(c) { return "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, "0")).join(""); }
+
+function baseSpec() {
+  const hex = S["base.color"] === "custom" ? S["base.custom"] : SW[S["base.color"]];
+  const f = FINISH[S["base.finish"]];
+  return { hex: hex, rough: f[0], metal: f[1], finish: S["base.finish"] };
+}
+function palSpec(name) {
+  const v = S["palette." + name];
+  const hex = v === "custom" ? S["palette." + name + "_custom"] : SW[v];
+  let fin = S["palette." + name + "_finish"];
+  const f = FINISH[fin];
+  return { hex: hex, rough: f[0], metal: f[1], finish: fin };
+}
+function trimSpec() {
+  const v = S["palette.trim"];
+  let sp;
+  if (v === "main" || v === "accent") sp = palSpec(v);
+  else if (v === "custom") sp = { hex: S["palette.trim_custom"], rough: FINISH.satin[0], metal: 0, finish: "satin" };
+  else sp = fixedSpec(v);
+  return withFinish(sp, S["palette.trim_finish"]);
+}
+function fixedSpec(name) {
+  if (name === "silver" || name === "gold" || name === "chrome") { const f = name === "chrome" ? FINISH.chrome : FINISH.metallic; return { hex: SW[name], rough: f[0], metal: f[1], finish: name === "chrome" ? "chrome" : "metallic" }; }
+  return { hex: SW[name] || "#f0f0f0", rough: FINISH.satin[0], metal: 0, finish: "satin" };
+}
+function withFinish(sp, fin) {
+  if (!fin || fin === "inherit") return sp;
+  const f = FINISH[fin];
+  return { hex: sp.hex, rough: f[0], metal: f[1], finish: fin };
+}
+function ref(name, fin) {
+  let sp;
+  if (name === "main" || name === "accent") sp = palSpec(name);
+  else if (name === "trim") sp = trimSpec();
+  else if (name === "black") { const b = baseSpec(); sp = b; }
+  else sp = fixedSpec(name);
+  return withFinish(sp, fin);
+}
+
+const panel = document.getElementById("groups");
+const controls = {};
+function buildUI() {
+  SCHEMA.forEach(g => {
+    const d = document.createElement("details");
+    d.open = true;
+    const sm = document.createElement("summary");
+    sm.textContent = g.title;
+    d.appendChild(sm);
+    if (g.id === "presets") {
+      const row = document.createElement("div");
+      row.className = "row";
+      PRESET_LIST.forEach(([id, label]) => {
+        const b = document.createElement("button");
+        b.textContent = label;
+        b.id = "preset-" + id;
+        b.onclick = () => applyPreset(id);
+        row.appendChild(b);
+      });
+      d.appendChild(row);
+      const h = document.createElement("div");
+      h.className = "hint";
+      h.textContent = "Iteration 3 (start): one dragon look on every plane. There is no body on the fuselage, so the fuselage is one clean finish (metallic jet black, no texture, no anti-glare patch). The dragon is the wings only: the same curved, tapered skeleton you liked, fitted to each wing and canard, in satin red with quiet bones. The fin badge is fitted inside each fin's outline, so it sits the same on the Su-30MKK as on the others. The motto stays on the wing backs. Iteration 3, line art wings: the same dragon as a thin red line drawing on black, in the style of the polished community skins. Hadrian: black seraph wings with red feather lines. Iteration 2 and Your picks, v1 are the earlier rounds. (v3) marks what is new in this round.";
+      d.appendChild(h);
+    }
+    const box = document.createElement("div");
+    box.className = "fields";
+    g.fields.forEach(f => {
+      const key = g.id + "." + f.k;
+      const lab = document.createElement("label");
+      lab.textContent = f.label;
+      lab.htmlFor = "f-" + key;
+      let el;
+      if (f.opts) {
+        el = document.createElement("select");
+        f.opts.forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; el.appendChild(o); });
+      } else if (f.type === "color") {
+        el = document.createElement("input"); el.type = "color";
+      } else if (f.type === "range") {
+        el = document.createElement("input"); el.type = "range"; el.min = f.min; el.max = f.max; el.step = f.step;
+      } else if (f.type === "number") {
+        el = document.createElement("input"); el.type = "number"; el.min = f.min; el.max = f.max;
+      } else {
+        el = document.createElement("input"); el.type = "text";
+      }
+      el.id = "f-" + key;
+      el.dataset.key = key;
+      el.addEventListener("input", () => {
+        let v = el.value;
+        if (f.type === "range") v = parseFloat(v);
+        if (f.type === "number") v = Math.max(f.min, Math.min(f.max, parseInt(v || "0", 10)));
+        S[key] = v;
+        presetName = "custom";
+        refreshPresetButtons();
+        invalidate(true);
+      });
+      controls[key] = { el: el, f: f };
+      box.appendChild(lab);
+      box.appendChild(el);
+    });
+    d.appendChild(box);
+    const note = document.createElement("textarea");
+    note.className = "note";
+    note.id = "note-" + g.id;
+    note.placeholder = "Notes on " + g.title.toLowerCase();
+    note.addEventListener("input", () => { NOTES[g.id] = note.value; });
+    d.appendChild(note);
+    panel.appendChild(d);
+  });
+}
+function syncUI() {
+  KEYS.forEach(k => { const c = controls[k]; if (c) c.el.value = S[k]; });
+  SCHEMA.forEach(g => { document.getElementById("note-" + g.id).value = NOTES[g.id] || ""; });
+  refreshPresetButtons();
+}
+function refreshPresetButtons() {
+  PRESET_LIST.forEach(([id]) => { const b = document.getElementById("preset-" + id); if (b) b.classList.toggle("on", presetName === id); });
+}
+function applyPreset(id) {
+  Object.assign(S, PRESETS[id]);
+  presetName = id;
+  syncUI();
+  invalidate(true);
+}
+function toJSON() {
+  const notes = {};
+  SCHEMA.forEach(g => { notes[g.id] = NOTES[g.id] || ""; });
+  const sel = {};
+  KEYS.forEach(k => { sel[k] = S[k]; });
+  return { format: "dragon-crew-picker", version: VERSION, preset: presetName, plane: PLANE, selections: sel, notes: notes, general_notes: document.getElementById("general").value };
+}
+function fromJSON(obj) {
+  if (!obj || obj.format !== "dragon-crew-picker") throw new Error("not a Dragon Crew picker JSON");
+  if (obj.version > VERSION) throw new Error("JSON version " + obj.version + " is newer than this picker (" + VERSION + ")");
+  Object.assign(S, PRESETS.devil);
+  Object.keys(obj.selections || {}).forEach(k => { if (KEYS.indexOf(k) >= 0) S[k] = obj.selections[k]; });
+  SCHEMA.forEach(g => { NOTES[g.id] = (obj.notes || {})[g.id] || ""; });
+  document.getElementById("general").value = obj.general_notes || "";
+  presetName = obj.preset || "custom";
+  if (obj.plane && PLANES.some(p => p.id === obj.plane)) setPlane(obj.plane);
+  syncUI();
+  invalidate(true);
+}
+
+function b64(s, T) {
+  const bin = atob(s);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new T(u.buffer);
+}
+
+function flatten(d, steps) {
+  steps = steps || 12;
+  const tk = d.match(/[MLHVCQZ]|-?\d*\.?\d+(?:e-?\d+)?/g);
+  const polys = [];
+  let pts = null, cur = [0, 0], cmd = null, i = 0;
+  const n = k => tk.slice(i, i + k).map(parseFloat);
+  while (i < tk.length) {
+    if (/[A-Z]/.test(tk[i])) { cmd = tk[i]; i++; if (cmd === "Z") { if (pts) polys.push(pts); pts = null; continue; } }
+    if (cmd === "M") { const v = n(2); i += 2; cur = v; pts = [v]; cmd = "L"; }
+    else if (cmd === "L") { const v = n(2); i += 2; cur = v; pts.push(v); }
+    else if (cmd === "H") { const v = n(1); i += 1; cur = [v[0], cur[1]]; pts.push(cur); }
+    else if (cmd === "V") { const v = n(1); i += 1; cur = [cur[0], v[0]]; pts.push(cur); }
+    else if (cmd === "Q") { const v = n(4); i += 4; for (let s = 1; s <= steps; s++) { const t = s / steps; pts.push([(1 - t) * (1 - t) * cur[0] + 2 * (1 - t) * t * v[0] + t * t * v[2], (1 - t) * (1 - t) * cur[1] + 2 * (1 - t) * t * v[1] + t * t * v[3]]); } cur = [v[2], v[3]]; }
+    else if (cmd === "C") { const v = n(6); i += 6; for (let s = 1; s <= steps; s++) { const t = s / steps, a = (1 - t) ** 3, b = 3 * (1 - t) ** 2 * t, c = 3 * (1 - t) * t * t, e = t ** 3; pts.push([a * cur[0] + b * v[0] + c * v[2] + e * v[4], a * cur[1] + b * v[1] + c * v[3] + e * v[5]]); } cur = [v[4], v[5]]; }
+    else i++;
+  }
+  if (pts && pts.length > 2) polys.push(pts);
+  return polys;
+}
+
+const ARTP = {};
+function loadArt() {
+  if (!ART) return;
+  const parser = new DOMParser();
+  ["devil", "insignia", "kill", "dragon"].forEach(name => {
+    const doc = parser.parseFromString(ART[name], "image/svg+xml");
+    doc.querySelectorAll("[id]").forEach(el => {
+      if (el.id === "preview") return;
+      if (el.tagName === "g") {
+        const fills = [], cuts = [];
+        el.querySelectorAll("path").forEach(p => (p.getAttribute("class") === "cut" ? cuts : fills).push(p.getAttribute("d")));
+        ARTP[el.id] = { fills: fills, cuts: cuts };
+      } else if (el.tagName === "path") {
+        ARTP[el.id] = { fills: [el.getAttribute("d")], cuts: [], sw: parseFloat(el.getAttribute("stroke-width") || "0") };
+      } else if (el.tagName === "line") {
+        ARTP[el.id] = { line: ["x1", "y1", "x2", "y2"].map(a => parseFloat(el.getAttribute(a))), sw: parseFloat(el.getAttribute("stroke-width")) };
+      }
+    });
+  });
+  ARTP.dragonPts = flatten(ARTP.emblem.fills[0], 24)[0];
+}
+
+function lerpTable(tab, y, col) {
+  if (y <= tab[0][0]) return tab[0][col];
+  for (let i = 1; i < tab.length; i++) if (y <= tab[i][0]) { const a = tab[i - 1], b = tab[i], t = (y - a[0]) / (b[0] - a[0] || 1); return a[col] + t * (b[col] - a[col]); }
+  return tab[tab.length - 1][col];
+}
+
+function planeGeo(pl) {
+  const m = pl.meta, ol = m.outline;
+  const lo = pl.mesh.lo, hi = pl.mesh.hi;
+  const scale = (hi[0] - lo[0]) / 15.4;
+  const bands = m.dragon.bands;
+  const wst = ol.wing.st.slice().sort((a, b) => a[0] - b[0]);
+  const geo = { pl: pl, lo: lo, hi: hi, scale: scale, spineHalf: bands[0][1], root: bands[1][0], tip: ol.wing.tip, wst: wst, leLine: ol.wing.le_line };
+  geo.LE = y => lerpTable(wst, y, 1);
+  geo.TE = y => lerpTable(wst, y, 2);
+  geo.front = ol.front ? ol.front.st.slice().sort((a, b) => a[0] - b[0]) : null;
+  geo.spine = ol.spine;
+  geo.fin = ol.fin;
+  const tips = m.wingtips || [];
+  geo.wingTip = tips.find(t => /wing/.test(t.what || "")) || tips[0];
+  geo.tailTip = tips.find(t => /tail|canard/.test(t.what || ""));
+  return geo;
+}
+
+const DEC = { k: 0, canv: [] };
+function decalBounds(pl) {
+  const lo = pl.mesh.lo, hi = pl.mesh.hi, m = 0.3;
+  return { lo: [lo[0] - m, lo[1] - m, lo[2] - m], hi: [hi[0] + m, hi[1] + m, hi[2] + m] };
+}
+function makeProj(b, k) {
+  const sx = b.hi[0] - b.lo[0], sy = b.hi[1] - b.lo[1], sz = b.hi[2] - b.lo[2];
+  const P = [
+    { name: "top", W: sy, H: sx, f: (x, y, z) => [(b.hi[1] - y) * k, (b.hi[0] - x) * k] },
+    { name: "bottom", W: sy, H: sx, f: (x, y, z) => [(y - b.lo[1]) * k, (b.hi[0] - x) * k] },
+    { name: "left", W: sx, H: sz, f: (x, y, z) => [(x - b.lo[0]) * k, (b.hi[2] - z) * k] },
+    { name: "right", W: sx, H: sz, f: (x, y, z) => [(b.hi[0] - x) * k, (b.hi[2] - z) * k] }
+  ];
+  P.forEach(p => { p.w = Math.ceil(p.W * k); p.h = Math.ceil(p.H * k); });
+  return P;
+}
+
+function Painter(proj, k) {
+  this.proj = proj; this.k = k;
+  this.c = document.createElement("canvas");
+  this.m = document.createElement("canvas");
+  this.c.width = this.m.width = proj.w;
+  this.c.height = this.m.height = proj.h;
+  this.cx = this.c.getContext("2d");
+  this.mx = this.m.getContext("2d");
+}
+Painter.prototype.both = function (fn) { fn(this.cx, "c"); fn(this.mx, "m"); };
+Painter.prototype.style = function (ctx, which, sp, facing) {
+  if (which === "c") return sp.hex;
+  return "rgb(" + Math.round(sp.rough * 255) + "," + Math.round(sp.metal * 255) + "," + Math.round((facing == null ? 0.5 : facing) * 255) + ")";
+};
+Painter.prototype.fill = function (path, sp, facing, rule) {
+  this.both((ctx, w) => {
+    if (w === "c" && sp.ghost) return;
+    ctx.fillStyle = this.style(ctx, w, sp, facing);
+    ctx.fill(path, rule || "nonzero");
+  });
+};
+Painter.prototype.stroke = function (path, sp, width, facing, join) {
+  this.both((ctx, w) => {
+    if (w === "c" && sp.ghost) return;
+    ctx.strokeStyle = this.style(ctx, w, sp, facing);
+    ctx.lineWidth = width;
+    ctx.lineJoin = join || "round";
+    ctx.lineCap = "round";
+    ctx.stroke(path);
+  });
+};
+Painter.prototype.erase = function (path) {
+  this.both(ctx => { ctx.save(); ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = "#000"; ctx.fill(path); ctx.restore(); });
+};
+Painter.prototype.worldPath = function (polys, close) {
+  const p = new Path2D();
+  polys.forEach(pts => {
+    pts.forEach((q, i) => { const v = this.proj.f(q[0], q[1], q[2] || 0); if (i) p.lineTo(v[0], v[1]); else p.moveTo(v[0], v[1]); });
+    if (close !== false) p.closePath();
+  });
+  return p;
+};
+Painter.prototype.local = function (fn, cx, cz, metersPerUnit, x, y, z) {
+  const v = this.proj.f(x, y, z);
+  this.both((ctx, w) => {
+    ctx.save();
+    ctx.translate(v[0], v[1]);
+    ctx.scale(this.k * metersPerUnit, this.k * metersPerUnit);
+    fn(ctx, w);
+    ctx.restore();
+  });
+};
+
+function sideStyle(ctx, which, sp, facing) {
+  if (which === "c") return sp.hex;
+  return "rgb(" + Math.round(sp.rough * 255) + "," + Math.round(sp.metal * 255) + "," + Math.round((facing == null ? 0.5 : facing) * 255) + ")";
+}
+
+function figurePaths(name) {
+  const a = ARTP[name];
+  return { fills: a.fills.map(d => new Path2D(d)), cuts: a.cuts.map(d => new Path2D(d)) };
+}
+
+function meanderPath(cx, cy, rx, ry, shape, inset, depth, count) {
+  const B = t => {
+    if (shape === "disc") { const a = -Math.PI / 2 + t * Math.PI * 2; return [cx + Math.cos(a) * (rx - inset), cy + Math.sin(a) * (ry - inset), -Math.cos(a), -Math.sin(a)]; }
+    const s = shieldPoint(t); return [s[0] + s[2] * inset, s[1] + s[3] * inset, s[2], s[3]];
+  };
+  const at = (t, d) => { const b = B(t); return [b[0] + b[2] * d * depth, b[1] + b[3] * d * depth]; };
+  const p = new Path2D();
+  for (let i = 0; i <= 120; i++) { const q = at(i / 120, 0); i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]); }
+  for (let i = 0; i <= 120; i++) { const q = at(i / 120, 1.25); i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]); }
+  const unit = [[0, 0], [0, 1], [0.78, 1], [0.78, 0.32], [0.42, 0.32], [0.42, 0.66]];
+  for (let j = 0; j < count; j++) {
+    unit.forEach(([s, d], i) => { const q = at((j + 0.1 + s * 0.85) / count, d); i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]); });
+  }
+  return p;
+}
+let SHIELD_PTS = null;
+function shieldPoint(t) {
+  if (!SHIELD_PTS) {
+    const poly = flatten(ARTP.shield.fills[0], 24)[0];
+    let L = 0;
+    const seg = [];
+    for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); seg.push([a, b, l]); L += l; }
+    SHIELD_PTS = { seg: seg, L: L };
+  }
+  let d = (t % 1) * SHIELD_PTS.L;
+  for (const [a, b, l] of SHIELD_PTS.seg) {
+    if (d <= l) { const u = d / (l || 1); const nx = (b[1] - a[1]) / (l || 1), ny = -(b[0] - a[0]) / (l || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, -nx, -ny]; }
+    d -= l;
+  }
+  const s = SHIELD_PTS.seg[0][0];
+  return [s[0], s[1], 0, 1];
+}
+
+function zeroPaths() {
+  return { ring: new Path2D(ARTP.zero.fills[0]), w: ARTP.zero.sw, slash: ARTP.slash.line, sw: ARTP.slash.sw };
+}
+
+function drawEmblem(pt, o) {
+  const fig = o.design;
+  const frame = o.frame;
+  const fieldSp = o.field, figSp = o.figure, lineSp = o.outlineSp;
+  const shield = new Path2D(ARTP.shield.fills[0]);
+  const disc = new Path2D(); disc.ellipse(50, 61, 46, 46, 0, 0, Math.PI * 2);
+  const framePath = frame.startsWith("shield") ? shield : frame.startsWith("disc") ? disc : null;
+  pt.cxs.forEach(([ctx, w]) => {
+    const st = (sp) => sideStyle(ctx, w, sp, 0.5);
+    const fill = (path, sp) => { if (w === "c" && sp.ghost) return; ctx.fillStyle = st(sp); ctx.fill(path); };
+    const stroke = (path, sp, width) => { if (w === "c" && sp.ghost) return; ctx.strokeStyle = st(sp); ctx.lineWidth = width; ctx.lineJoin = "round"; ctx.lineCap = "butt"; ctx.stroke(path); };
+    if (framePath) fill(framePath, fieldSp);
+    const lab = frame.indexOf("_lab") >= 0;
+    if (framePath && lab) {
+      ctx.save(); ctx.clip(framePath);
+      if (frame.endsWith("_open")) { const r = new Path2D(); r.rect(-20, 20, 140, 140); ctx.clip(r); }
+      stroke(meanderPath(50, 61, 46, 46, frame.startsWith("disc") ? "disc" : "shield", 6.5, 4.5, frame.startsWith("disc") ? 22 : 20), figSp, 1.6);
+      ctx.restore();
+    }
+    const inner = frame === "none" ? { s: 1.0, x: 0, y: 0 } : frame.startsWith("disc") ? { s: lab ? 0.58 : 0.68, x: 0, y: 0 } : { s: lab ? 0.58 : 0.68, x: 0, y: 2 };
+    const textIn = o.textInside;
+    const k = inner.s * (textIn ? 0.86 : 1);
+    ctx.save();
+    ctx.translate(50 + inner.x, 60 + inner.y - (textIn ? 9 : 0));
+    ctx.scale(k, k);
+    ctx.translate(-50, -60);
+    if (fig === "zero") {
+      const z = zeroPaths();
+      stroke(z.ring, figSp, z.w);
+      const sl = new Path2D(); sl.moveTo(z.slash[0], z.slash[1]); sl.lineTo(z.slash[2], z.slash[3]);
+      stroke(sl, figSp, z.sw);
+    } else {
+      if (o.zero === "inside" || o.zero === "trident") {
+        const z = zeroPaths();
+        ctx.save(); ctx.translate(50, 56); ctx.scale(1.55, 1.25); ctx.translate(-50, -56);
+        stroke(z.ring, figSp, z.w * 0.75);
+        if (o.zero === "inside") { const sl = new Path2D(); sl.moveTo(z.slash[0], z.slash[1]); sl.lineTo(z.slash[2], z.slash[3]); stroke(sl, figSp, z.sw * 0.7); }
+        ctx.restore();
+      }
+      const names = o.zero === "trident" && fig !== "devil_head" ? [] : fig === "pitchfork" ? ["star", "trident"] : [fig];
+      if (o.zero === "trident") {
+        const tp = figurePaths("trident");
+        ctx.save(); ctx.translate(50, 60); ctx.rotate(Math.atan2(72, 36) - Math.PI / 2 + Math.PI); ctx.scale(0.9, 1.05); ctx.translate(-50, -60);
+        tp.fills.forEach(p => { if (o.style !== "outline") fill(p, figSp); if (o.style !== "fill") stroke(p, o.style === "both" ? lineSp : figSp, o.style === "both" ? 2 : 2.5); });
+        ctx.restore();
+        if (fig === "devil_head") { ctx.save(); ctx.translate(50, 56); ctx.scale(0.55, 0.55); ctx.translate(-50, -60); drawFig(ctx, w, "devil_head", o, fill, stroke, fieldSp); ctx.restore(); }
+      }
+      names.forEach((nm, i) => {
+        if (fig === "pitchfork" && nm === "star") {
+          ctx.save(); ctx.translate(50, 62); ctx.scale(0.95, 0.95); ctx.translate(-50, -62);
+          drawFig(ctx, w, nm, o, fill, stroke, fieldSp);
+          ctx.restore();
+          ctx.save();
+          const tp = figurePaths("trident");
+          tp.fills.forEach(p => stroke(p, fieldSp, 5));
+          ctx.restore();
+        } else drawFig(ctx, w, nm, o, fill, stroke, fieldSp);
+      });
+    }
+    ctx.restore();
+    if (textIn) {
+      ctx.save();
+      ctx.fillStyle = st(figSp);
+      ctx.translate(50, frame.startsWith("disc") ? 92 : 95);
+      drawText(ctx, textIn, "Bahnschrift", 10, true);
+      ctx.restore();
+    }
+    if (framePath && o.outlineW > 0) {
+      ctx.save(); ctx.clip(framePath);
+      stroke(framePath, lineSp, o.outlineW * 2);
+      ctx.restore();
+    }
+  });
+}
+function drawFig(ctx, w, nm, o, fill, stroke, fieldSp) {
+  const fp = figurePaths(nm);
+  if (o.style === "outline") {
+    fp.fills.forEach(p => stroke(p, o.figure, 2.4));
+  } else {
+    if (o.style === "both") fp.fills.forEach(p => stroke(p, o.outlineSp, 4));
+    fp.fills.forEach(p => fill(p, o.figure));
+    fp.cuts.forEach(p => fill(p, fieldSp));
+  }
+}
+
+function fontCss(name, px) {
+  const m = {
+    "Bahnschrift": "600 " + px + "px Bahnschrift", "Bahnschrift Condensed": "600 " + px + "px 'Bahnschrift SemiBold Condensed', 'Bahnschrift Condensed', Bahnschrift",
+    "Castellar": px + "px Castellar, Georgia", "Engravers MT": px + "px 'Engravers MT', Georgia", "Old English Text MT": px + "px 'Old English Text MT', Georgia",
+    "Stencil": px + "px Stencil, Impact", "Impact": px + "px Impact", "Algerian": px + "px Algerian, Georgia", "Georgia": "bold " + px + "px Georgia",
+    "Arial Black": px + "px 'Arial Black', Arial", "Oswald": "bold " + px + "px Oswald, Impact", "Barlow Condensed": "800 " + px + "px 'Barlow Condensed', Impact", "Roboto Slab": "bold " + px + "px 'Roboto Slab', Georgia"
+  };
+  return m[name] || ("600 " + px + "px Bahnschrift");
+}
+function drawText(ctx, text, fontName, capH, slashed, align) {
+  const probe = 200;
+  ctx.font = fontCss(fontName, probe);
+  const mz = ctx.measureText("0");
+  const asc = (mz.actualBoundingBoxAscent || probe * 0.72);
+  const px = probe * capH / asc;
+  ctx.font = fontCss(fontName, px);
+  ctx.textBaseline = "alphabetic";
+  const w = ctx.measureText(text).width;
+  const x0 = align === "left" ? 0 : -w / 2;
+  ctx.fillText(text, x0, capH / 2);
+  if (slashed) {
+    const g = ctx.measureText("0");
+    const gw = g.width, hh = capH / 2;
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] !== "0") continue;
+      const cx = x0 + ctx.measureText(text.slice(0, i)).width + gw / 2;
+      const hw = gw * 0.36;
+      ctx.save();
+      ctx.lineWidth = Math.max(hh * 0.24, 0.001);
+      ctx.strokeStyle = ctx.fillStyle;
+      ctx.beginPath(); ctx.moveTo(cx - hw, hh * 1.22); ctx.lineTo(cx + hw, -hh * 1.22); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  return w;
+}
+
+function wingCanon() {
+  const wrist = [0.42, 0.05];
+  const tips = [[1.0, 0.1], [0.86, 0.6], [0.68, 0.85], [0.48, 0.95], [0.27, 0.92], [0.0, 0.8]];
+  const pts = [[0, 0.07], [0.2, 0.06], [0.38, 0.045], [0.4, 0.012], [0.43, 0.0], [0.45, 0.03], [0.6, 0.05], [0.8, 0.075], [1.0, 0.1]];
+  for (let i = 0; i < tips.length - 1; i++) {
+    const a = tips[i], b = tips[i + 1];
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const c = [mid[0] + (wrist[0] - mid[0]) * 0.42, mid[1] + (wrist[1] - mid[1]) * 0.42];
+    for (let s = 1; s <= 10; s++) { const t = s / 10; pts.push([(1 - t) * (1 - t) * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0], (1 - t) * (1 - t) * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1]]); }
+  }
+  const bones = [[[0, 0.07], [0.2, 0.06], wrist]].concat(tips.slice(0, 5).map(t => [wrist, [(wrist[0] + t[0]) / 2 + 0.02, (wrist[1] + t[1]) / 2 - 0.03], t]));
+  return { pts: pts, bones: bones, wrist: wrist };
+}
+
+function wingMapper(geo, pose, span, surf) {
+  const sc = geo.scale;
+  let LE, TE, yr, yt;
+  if (surf === "front") {
+    const st = geo.front;
+    LE = y => lerpTable(st, y, 1); TE = y => lerpTable(st, y, 2);
+    yr = st[0][0] + 0.05; yt = st[st.length - 1][0] - 0.12 * sc;
+  } else {
+    LE = geo.LE; TE = geo.TE;
+    yr = geo.root;
+    const tipW = geo.wingTip ? geo.wingTip.width * S["tips.wing_width"] : 0.3 * sc;
+    const lim = geo.tip - (S["tips.wing"] === "on" ? tipW : 0) - 0.06 * sc;
+    const L = geo.pl.meta.dragon.length;
+    const cur = Math.min(0.94 * L, lim);
+    yt = span === "full" ? lim : span === "large" ? cur + (lim - cur) * 0.55 : cur;
+  }
+  const mLE = (surf === "front" ? 0.05 : 0.12) * sc, mTE = (surf === "front" ? 0.04 : 0.07) * sc;
+  const ys = []; for (let i = 0; i <= 20; i++) ys.push(yr + (yt - yr) * i / 20);
+  let x0 = 0, C = 0;
+  if (pose === "straight") {
+    x0 = Math.min(...ys.map(LE)) - mLE;
+    C = Math.max(0.25 * sc, Math.min(...ys.map(y => x0 - TE(y) - mTE)));
+  } else if (pose === "swept") {
+    C = 0.82 * ys.reduce((s, y) => s + (LE(y) - TE(y) - mLE - mTE), 0) / ys.length;
+  }
+  const line = geo.leLine;
+  const leLine = y => Math.min(LE(y), line[0] * y + line[1]);
+  return (u, v) => {
+    const y = yr + u * (yt - yr);
+    let x;
+    if (pose === "fitted" || surf === "front") { const le = LE(y) - mLE, te = TE(y) + mTE; x = le - v * (le - te); }
+    else if (pose === "swept") x = (surf === "front" ? LE(y) : leLine(y)) - mLE - v * C;
+    else x = x0 - v * C;
+    return [x, y];
+  };
+}
+
+function quad(a, c, b, n) {
+  const o = [];
+  for (let i = 0; i <= n; i++) { const t = i / n; o.push([(1 - t) * (1 - t) * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0], (1 - t) * (1 - t) * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1]]); }
+  return o;
+}
+function wingCanonReal() {
+  const shoulder = [0, 0.05], wrist = [0.5, 0.025], rootTE = [0, 0.86];
+  const tips = [[1.0, 0.1], [0.9, 0.6], [0.73, 0.88], [0.52, 0.97], [0.3, 0.95]];
+  const pts = [[0, 0.05], [0.12, 0.042], [0.25, 0.035], [0.38, 0.03], [0.5, 0.025], [0.62, 0.035], [0.75, 0.05], [0.88, 0.07], [1.0, 0.1]];
+  const chain = tips.concat([rootTE]);
+  for (let i = 0; i < chain.length - 1; i++) {
+    const a = chain[i], b = chain[i + 1], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const c = [mid[0] + (wrist[0] - mid[0]) * 0.16, mid[1] + (wrist[1] - mid[1]) * 0.16];
+    quad(a, c, b, 10).slice(1).forEach(p => pts.push(p));
+  }
+  const bones = [{ pts: quad(shoulder, [0.25, 0.038], wrist, 10), w0: 0.075, w1: 0.05 }];
+  tips.forEach((t, i) => {
+    const mid = [(wrist[0] + t[0]) / 2, (wrist[1] + t[1]) / 2];
+    const d = [t[0] - wrist[0], t[1] - wrist[1]], L = Math.hypot(d[0], d[1]);
+    const c = i === 0 ? mid : [mid[0] - d[1] / L * 0.05, mid[1] + d[0] / L * 0.05];
+    bones.push({ pts: quad(wrist, c, t, 12), w0: i === 0 ? 0.05 : 0.045, w1: i === 0 ? 0.012 : 0.008 });
+  });
+  return { pts: pts, bones: bones, shoulder: shoulder, rootTE: rootTE };
+}
+function taperPoly(pts, w0, w1) {
+  const L = [], R = [];
+  let tot = 0;
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) { tot += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); cum.push(tot); }
+  pts.forEach((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    const hw = (w0 + (w1 - w0) * cum[i] / (tot || 1)) / 2;
+    L.push([p[0] - dy / l * hw, p[1] + dx / l * hw]);
+    R.push([p[0] + dy / l * hw, p[1] - dx / l * hw]);
+  });
+  return L.concat(R.reverse());
+}
+function tridentPolys(xb, W, L) {
+  const t = 0.13 * W, h = W / 2, polys = [];
+  const rect = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const xf = y => xb - 0.3 * L - 0.12 * L * (y / h) * (y / h);
+  polys.push(rect(xb + 0.02 * L, xb - 0.3 * L - t * 0.5, -t / 2, t / 2));
+  const front = [], back = [];
+  for (let i = 0; i <= 16; i++) { const y = -h + 2 * h * i / 16; front.push([xf(y), y]); back.push([xf(y) - t, y]); }
+  polys.push(front.concat(back.reverse()));
+  [1, -1].forEach(sg => {
+    const yc = sg * (h - t / 2);
+    polys.push(rect(xf(yc) - t * 0.5, xb - 0.8 * L, yc - t / 2, yc + t / 2));
+    polys.push([[xb - 0.7 * L, yc - 1.15 * t], [xb - 1.0 * L, yc], [xb - 0.7 * L, yc + 1.15 * t], [xb - 0.76 * L, yc]]);
+  });
+  polys.push(rect(xb - 0.3 * L, xb - 0.88 * L, -t / 2, t / 2));
+  polys.push([[xb - 0.8 * L, -1.5 * t], [xb - 1.18 * L, 0], [xb - 0.8 * L, 1.5 * t], [xb - 0.87 * L, 0]]);
+  return polys;
+}
+function seraphCanon() {
+  const out = [];
+  const feather = (b, t, w, round) => {
+    const d = [t[0] - b[0], t[1] - b[1]], L = Math.hypot(d[0], d[1]) || 1, n = [-d[1] / L, d[0] / L];
+    const A = [], B = [];
+    for (let i = 0; i <= 14; i++) {
+      const s = i / 14;
+      const hw = round ? w * Math.sin(Math.PI * 0.5 * Math.min(1, s * 1.7)) * Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, s - 0.55) / 0.45, 2)))
+        : w * Math.pow(Math.sin(Math.PI * (0.06 + 0.94 * s)), 0.55) * (1 - 0.3 * s);
+      const p = [b[0] + d[0] * s, b[1] + d[1] * s];
+      A.push([p[0] + n[0] * hw, p[1] + n[1] * hw]); B.push([p[0] - n[0] * hw, p[1] - n[1] * hw]);
+    }
+    return A.concat(B.reverse());
+  };
+  for (let i = 0; i < 7; i++) {
+    const u = 0.03 + 0.47 * i / 6;
+    out.push({ pts: feather([u + 0.02, 0.3], [u - 0.015, 1.02], 0.05, false), rachis: [[u + 0.02, 0.3], [u - 0.012, 0.95]] });
+  }
+  for (let i = 0; i < 8; i++) {
+    const t = i / 7;
+    const tip = quad([0.56, 1.02], [0.95, 0.95], [1.02, 0.3], 14)[Math.round(t * 14)];
+    const base = [0.46 + 0.36 * t, 0.2];
+    out.push({ pts: feather(base, tip, 0.05, false), rachis: [base, [base[0] + (tip[0] - base[0]) * 0.93, base[1] + (tip[1] - base[1]) * 0.93]] });
+  }
+  for (let i = 0; i < 11; i++) { const u = 0.02 + 0.84 * i / 10; out.push({ pts: feather([u + 0.02, 0.17], [u - 0.005, 0.5], 0.048, true) }); }
+  for (let i = 0; i < 13; i++) { const u = 0.02 + 0.9 * i / 12; out.push({ pts: feather([u + 0.015, 0.04], [u, 0.28], 0.038, true) }); }
+  out.push({ pts: [[0, -0.06], [1.02, 0.02], [1.02, 0.1], [0.5, 0.07], [0, 0.08]] });
+  return out;
+}
+function shade(sp, f) {
+  return Object.assign({}, sp, { hex: rgbHex(hexRgb(sp.hex).map(v => v * f)), rough: sp.rough * 0.75 });
+}
+function boneSpec(c1, c2, fill) {
+  const m = S["shape.bones"];
+  if (m === "none") return null;
+  if (m === "loud") return fill === "two_tone" ? c1 : c2;
+  const on = fill === "two_tone" ? c2 : c1;
+  if (m === "gloss") return Object.assign({}, on, { rough: on.ghost ? 0.5 : 0.06 });
+  return shade(on, 0.62);
+}
+function dragonGeometryReal(geo) {
+  const sc = geo.scale, d = geo.pl.meta.dragon;
+  const out = { exact: false, real: true, body: [], tail: [], wings: [], bones: [], bonePolys: [], links: [], ridge: [], eyes: [], canards: [], wingSpan: [] };
+  const pose = S["pose.pose"], span = S["coverage.span"];
+  const map = wingMapper(geo, pose, span, "wing");
+  const can = wingCanonReal();
+  const Wt = S["coverage.body"] === "fixed" ? 0.065 * geo.tip : 0.22 * sc;
+  const bodyMode = S["coverage.body"];
+  let xh, xt;
+  const rLE = map(0, can.shoulder[1]), rTE = map(0, can.rootTE[1]);
+  if (bodyMode === "spine") { xh = geo.spine.front - 0.08 * sc; xt = geo.spine.back + 0.05 * sc; }
+  else if (bodyMode === "fixed" || bodyMode === "none") {
+    const Lb = 1.3 * geo.tip, xc = (rLE[0] + rTE[0]) / 2 + 0.12 * Lb;
+    xh = Math.min(xc + 0.42 * Lb, geo.spine.front - 0.05 * sc); xt = Math.max(xc - 0.58 * Lb, geo.spine.back);
+  }
+  else { xh = d.center[0] + d.length / 2; xt = d.center[0] - d.length / 2; }
+  const xs = Math.min(rLE[0] + 0.1 * sc, xh - 0.55 * sc);
+  const xp = Math.min(rTE[0], xs - 0.5 * sc);
+  const trident = S["shape.tail_end"] === "trident";
+  const TW = 2.6 * Wt, TL = 0.9 * TW;
+  const xe = Math.min(trident ? xt + 1.1 * TL : xt, xp - 0.4 * sc);
+  const Hl = Math.min(0.6 * sc, Math.max(0.3 * sc, (xh - xs) * 0.55));
+  const heads = {
+    wedge: [[0, 0.08], [0.15, 0.32], [0.4, 0.5], [0.55, 0.55], [0.7, 0.4], [1, 0.36]],
+    horned: [[0, 0.06], [0.2, 0.3], [0.42, 0.52], [0.6, 0.5], [0.75, 0.38], [1, 0.36]],
+    crested: [[0, 0.08], [0.2, 0.34], [0.45, 0.6], [0.6, 0.8], [0.75, 0.5], [1, 0.36]],
+    jaws: [[0, 0.3], [0.08, 0.34], [0.2, 0.22], [0.35, 0.5], [0.6, 0.55], [0.75, 0.4], [1, 0.36]]
+  };
+  const right = [];
+  (heads[S["shape.head"]] || heads.wedge).forEach(([a, b]) => right.push([xh - a * Hl, b * Wt]));
+  const xn = xh - Hl;
+  for (let i = 1; i <= 4; i++) { const t = i / 4; right.push([xn + (xs - xn) * t, (0.36 + 0.42 * t * t) * Wt]); }
+  right.push([xs - 0.25 * (xs - xp), Wt], [xs - 0.7 * (xs - xp), 0.92 * Wt], [xp, 0.8 * Wt]);
+  [[0.12, 0.62], [0.3, 0.42], [0.55, 0.26], [0.8, 0.15], [1.0, trident ? 0.1 : 0.04]].forEach(([t, w]) => right.push([xp - t * (xp - xe), w * Wt]));
+  if (bodyMode !== "none") out.body.push(right.concat(right.slice().reverse().map(([x, y]) => [x, -y])));
+  const tk = bodyMode === "none" ? "" : S["shape.tail_end"];
+  if (trident && bodyMode !== "none") out.tail = tridentPolys(xe, TW, TL);
+  else if (tk === "spade") out.tail = [[[xe, 0.1 * Wt], [xe - 0.35 * Wt, 0.75 * Wt], [xe - 1.3 * Wt, 0], [xe - 0.35 * Wt, -0.75 * Wt], [xe, -0.1 * Wt]]];
+  else if (tk === "arrow") out.tail = [[[xe, 0.1 * Wt], [xe - 0.1 * Wt, 0.85 * Wt], [xe - 1.2 * Wt, 0], [xe - 0.1 * Wt, -0.85 * Wt], [xe, -0.1 * Wt]]];
+  else if (tk === "split") out.tail = [[[xe, 0.1 * Wt], [xe - 1.1 * Wt, 0.6 * Wt], [xe - 0.5 * Wt, 0], [xe - 1.1 * Wt, -0.6 * Wt], [xe, -0.1 * Wt]]];
+  const hl = { swept: [[0.42, 0.4], [1.05, 0.95], [0.55, 0.3]], curled: [[0.42, 0.4], [0.75, 0.95], [1.0, 1.0], [1.1, 0.8], [0.95, 0.82], [0.55, 0.32]], long: [[0.4, 0.42], [1.35, 0.9], [0.55, 0.3]] }[S["shape.horns"]];
+  if (hl && bodyMode !== "none") { const r = hl.map(([a, b]) => [xh - a * Hl, b * Wt]); out.body.push(r, r.map(([x, y]) => [x, -y])); }
+  if (S["shape.head"] === "jaws" && bodyMode !== "none") out.cuts = [[[xh, 0], [xh - 0.2 * Hl, 0.1 * Wt], [xh - 0.2 * Hl, -0.1 * Wt]]];
+  out.eyes = bodyMode === "none" ? [] : [[xh - 0.4 * Hl, 0.27 * Wt], [xh - 0.4 * Hl, -0.27 * Wt]];
+  out.eyeR = 0.07 * Wt;
+  if (bodyMode !== "none") [1, -1].forEach(sg => {
+    const hip = [xp, 0.75 * Wt], sh = [xs + 0.05 * sc, 0.9 * Wt];
+    const mid = [(rTE[0] + hip[0]) / 2, (rTE[1] + hip[1]) / 2];
+    const c = [mid[0] + (sh[0] - mid[0]) * 0.35, mid[1] + (sh[1] - mid[1]) * 0.35];
+    const pts = [sh, rLE].concat(quad(rTE, c, hip, 10));
+    out.links.push(pts.map(([x, y]) => [x, sg * y]));
+  });
+  if (bodyMode !== "none") for (let x = xn - 0.1 * sc; x > xe + 0.1 * sc; x -= 0.22 * sc) out.ridge.push([[x + 0.06 * sc, 0], [x, 0.14 * Wt], [x - 0.06 * sc, 0], [x, -0.14 * Wt]]);
+  const dens = pts => { const o = []; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; for (let s = 0; s < 3; s++) { const t = s / 3; o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } return o; };
+  const addWing = (m, list) => {
+    const w = dens(can.pts).map(([u, v]) => m(u, v));
+    list.push(w, w.map(([x, y]) => [x, -y]));
+    can.bones.forEach(b => {
+      const c = b.pts.map(([u, v]) => m(u, v));
+      out.bones.push(c, c.map(([x, y]) => [x, -y]));
+      const p = taperPoly(c, b.w0 * sc, b.w1 * sc);
+      out.bonePolys.push(p, p.map(([x, y]) => [x, -y]));
+    });
+  };
+  addWing(map, out.wings);
+  out.wingSpan = [map(0, 0.5)[1], map(1, 0.1)[1]];
+  if (S["coverage.canards"] === "on" && geo.front) addWing(wingMapper(geo, pose, "full", "front"), out.canards);
+  out.Wm = Wt;
+  out.spineLine = [[xn, 0], [xe, 0]];
+  return out;
+}
+function drawSeraph(geo, pt, surface) {
+  let c1 = ref(S["fill.color"], S["fill.finish"]);
+  if (S["fill.fill"] === "ghost" || surface === "ghost") {
+    const b = baseSpec();
+    const gl = b.finish === "gloss" || b.finish === "chrome" || b.finish === "candy" ? FINISH.matte : FINISH.gloss;
+    c1 = { hex: b.hex, rough: gl[0], metal: b.metal, ghost: true };
+  }
+  const es = S["fill.edge"] !== "none" ? ref(S["fill.edge"]) : shade(c1, 0.72);
+  const ew = Math.max(S["fill.edge_width"], 0.5) * 0.01 * pt.k;
+  const maps = [wingMapper(geo, "fitted", S["coverage.span"], "wing")];
+  if (S["coverage.canards"] === "on" && geo.front) maps.push(wingMapper(geo, "fitted", "full", "front"));
+  const feathers = seraphCanon();
+  pt.both(ctx => { ctx.save(); ctx.clip(planformClip(geo, pt)); });
+  maps.forEach(mp => [1, -1].forEach(sg => {
+    const W = pts => pts.map(([u, v]) => { const p = mp(u, v); return [p[0], sg * p[1]]; });
+    feathers.forEach(f => {
+      const path = pt.worldPath([W(f.pts)]);
+      pt.fill(path, c1, 0.9);
+      pt.stroke(path, es, ew, 0.9);
+      if (f.rachis) pt.stroke(pt.worldPath([W(f.rachis)], false), es, ew * 0.7, 0.9);
+    });
+  }));
+  pt.both(ctx => ctx.restore());
+  return null;
+}
+function mottoText() { return S["extras.motto"] === "sword" ? "THE SWORD, OUR ORATOR" : S["extras.motto_text"]; }
+function splitMotto(t) {
+  const i = t.indexOf(",");
+  if (i > 0) return [t.slice(0, i + 1).trim(), t.slice(i + 1).trim()];
+  const w = t.split(" "), h = Math.ceil(w.length / 2);
+  return [w.slice(0, h).join(" "), w.slice(h).join(" ")];
+}
+function knockText(pt, drawFn, inSp, outSp, facing) {
+  const W = pt.c.width, H = pt.c.height;
+  const mk = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c; };
+  const T = mk(), tx = T.getContext("2d");
+  tx.fillStyle = "#ffffff";
+  drawFn(tx);
+  const mask = mk();
+  mask.getContext("2d").drawImage(pt.c, 0, 0);
+  [["c", pt.cx], ["m", pt.mx]].forEach(([w, ctx]) => {
+    const layer = (sp, op) => {
+      const c = mk(), x = c.getContext("2d");
+      x.drawImage(T, 0, 0);
+      x.globalCompositeOperation = "source-in";
+      x.fillStyle = sideStyle(x, w, sp, facing);
+      x.fillRect(0, 0, W, H);
+      x.globalCompositeOperation = op;
+      x.drawImage(mask, 0, 0);
+      return c;
+    };
+    ctx.drawImage(layer(outSp, "destination-out"), 0, 0);
+    ctx.drawImage(layer(inSp, "destination-in"), 0, 0);
+  });
+}
+function drawWingMotto(geo, pt) {
+  const parts = splitMotto(mottoText());
+  const sc = geo.scale, k = pt.k;
+  const sp = ref(S["extras.motto_color"]);
+  const span = geo.tip - geo.root;
+  const y0 = geo.root + 0.1 * span, y1 = geo.tip - 0.14 * span;
+  const probe = document.createElement("canvas").getContext("2d");
+  const draws = [];
+  [[1, parts[0]], [-1, parts[1]]].forEach(([sg, txt]) => {
+    if (!txt) return;
+    const w100 = drawText(probe, txt, "Castellar", 100, false);
+    let A = pt.proj.f(geo.TE(y0), sg * y0, 0), B = pt.proj.f(geo.TE(y1), sg * y1, 0);
+    if (A[0] > B[0]) { const t = A; A = B; B = t; }
+    const ang = Math.atan2(B[1] - A[1], B[0] - A[0]);
+    const len = Math.hypot(B[0] - A[0], B[1] - A[1]) * 0.94;
+    const cap = Math.min(len / (w100 / 100), 0.22 * sc * k) * S["extras.motto_size"];
+    const ym = (y0 + y1) / 2;
+    const off = (S["shape.style"] === "none" || S["shape.style"] === "seraph" ? 0.12 * sc : 0.24 * (geo.LE(ym) - geo.TE(ym))) * k + cap * 0.5;
+    const cx = (A[0] + B[0]) / 2 + Math.sin(ang) * off, cy = (A[1] + B[1]) / 2 - Math.cos(ang) * off;
+    draws.push(ctx => { ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); drawText(ctx, txt, "Castellar", cap, false); ctx.restore(); });
+  });
+  if (S["extras.motto_cross"] === "cut") knockText(pt, ctx => draws.forEach(f => f(ctx)), baseSpec(), sp, 0.9);
+  else pt.both((ctx, w) => { ctx.fillStyle = sideStyle(ctx, w, sp, 0.9); draws.forEach(f => f(ctx)); });
+}
+function bodyProfile(head) {
+  const heads = {
+    wedge: [[0, 0.06], [0.02, 0.42], [0.05, 0.62], [0.075, 0.5]],
+    horned: [[0, 0.05], [0.025, 0.38], [0.055, 0.6], [0.08, 0.55]],
+    crested: [[0, 0.06], [0.025, 0.48], [0.055, 0.82], [0.075, 0.95], [0.088, 0.45]],
+    jaws: [[0, 0.5], [0.012, 0.6], [0.035, 0.5], [0.055, 0.66], [0.08, 0.5]]
+  };
+  const tail = [[0.1, 0.24], [0.16, 0.26], [0.22, 0.82], [0.28, 1.0], [0.34, 0.94], [0.42, 0.55], [0.5, 0.95], [0.55, 0.82], [0.6, 0.36], [0.8, 0.22], [0.9, 0.15]];
+  return (heads[head] || heads.wedge).concat(tail);
+}
+function tailEnd(kind) {
+  const e = {
+    spade: [[[0.9, 0.15], [0.94, 0.8], [1.0, 0]]],
+    arrow: [[[0.9, 0.15], [0.92, 0.85], [0.95, 0.35], [1.0, 0]]],
+    trident: [[[0.9, 0.15], [0.915, 0.75], [0.945, 0.95], [0.93, 0.6], [0.95, 0.22], [1.0, 0]]],
+    split: [[[0.9, 0.15], [0.94, 0.6], [1.0, 0.75], [0.965, 0.3], [0.975, 0]]],
+    none: [[[0.9, 0.15], [1.0, 0]]]
+  };
+  return (e[kind] || e.spade)[0];
+}
+function hornPolys(kind) {
+  const h = {
+    swept: [[0.055, 0.5], [0.13, 1.05], [0.075, 0.46]],
+    curled: [[0.055, 0.5], [0.08, 1.1], [0.12, 1.15], [0.14, 0.95], [0.11, 1.0], [0.075, 0.46]],
+    long: [[0.05, 0.48], [0.2, 0.98], [0.07, 0.42]]
+  };
+  return h[kind] || null;
+}
+
+function dragonGeometry(geo) {
+  const style = S["shape.style"], pose = S["pose.pose"], span = S["coverage.span"], body = S["coverage.body"];
+  const exact = S["shape.anatomy"] !== "real" && style === "current" && pose === "straight" && span === "current" && body === "current" && S["shape.head"] === "wedge" && S["shape.horns"] === "swept" && S["shape.tail_end"] === "spade";
+  const out = { exact: exact, body: [], wings: [], bones: [], lines: [], eyes: [], canards: [], wingSpan: [] };
+  const d = geo.pl.meta.dragon;
+  if (exact) {
+    const pts = ARTP.dragonPts;
+    let mn = [1e9, 1e9], mx = [-1e9, -1e9];
+    pts.forEach(p => { mn = [Math.min(mn[0], p[0]), Math.min(mn[1], p[1])]; mx = [Math.max(mx[0], p[0]), Math.max(mx[1], p[1])]; });
+    const sc = d.length / (mx[1] - mn[1]), mid = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2];
+    out.body.push(pts.map(p => [d.center[0] - (p[1] - mid[1]) * sc, d.center[1] - (p[0] - mid[0]) * sc]));
+    return out;
+  }
+  const sc = geo.scale;
+  let xh, xt;
+  if (body === "spine") { xh = geo.spine.front - 0.12 * sc; xt = geo.spine.back + 0.1 * sc; }
+  else { xh = d.center[0] + d.length / 2; xt = d.center[0] - d.length / 2; }
+  const Lb = xh - xt;
+  const Wm = Math.min(geo.spineHalf * 0.96, 0.06 * Lb);
+  const X = s => xh - s * Lb;
+  const tri = S["shape.tail_end"] === "trident";
+  const prof = bodyProfile(S["shape.head"]).concat(tailEnd(tri ? "none" : S["shape.tail_end"]));
+  if (tri) { const TW = 2.8 * Wm; out.tail = tridentPolys(X(0.9), TW, 0.9 * TW); }
+  const right = prof.map(([s, w]) => [X(s), w * Wm]);
+  const poly = right.concat(right.slice().reverse().map(([x, y]) => [x, -y]));
+  out.body.push(poly);
+  const hp = hornPolys(S["shape.horns"]);
+  if (hp) { const r = hp.map(([s, w]) => [X(s), w * Wm]); out.body.push(r); out.body.push(r.map(([x, y]) => [x, -y])); }
+  if (S["shape.head"] === "jaws") out.cuts = [[[X(0), 0], [X(0.03), 0.12 * Wm], [X(0.03), -0.12 * Wm]]];
+  out.eyes = [[X(0.045), 0.3 * Wm], [X(0.045), -0.3 * Wm]];
+  out.eyeR = 0.1 * Wm;
+  out.spineLine = [[X(0.1), 0], [X(0.88), 0]];
+  out.ribs = [];
+  for (let s = 0.2; s <= 0.36; s += 0.035) out.ribs.push([[X(s), -0.7 * Wm], [X(s + 0.02), 0], [X(s), 0.7 * Wm]]);
+  out.Wm = Wm;
+  const can = wingCanon();
+  const map = wingMapper(geo, pose, span, "wing");
+  const toW = (pts, m) => pts.map(([u, v]) => m(u, v));
+  const dens = (pts) => { const o = []; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; for (let s = 0; s < 4; s++) { const t = s / 4; o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } return o; };
+  const wpts = toW(dens(can.pts), map);
+  out.wings.push(wpts, wpts.map(([x, y]) => [x, -y]));
+  const bl = can.bones.map(b => { const o = []; for (let i = 0; i < b.length - 1; i++) for (let s = 0; s <= 6; s++) { const t = s / 6; o.push([b[i][0] + (b[i + 1][0] - b[i][0]) * t, b[i][1] + (b[i + 1][1] - b[i][1]) * t]); } return toW(o, map); });
+  bl.forEach(b => { out.bones.push(b, b.map(([x, y]) => [x, -y])); });
+  out.wingSpan = [map(0, 0.5)[1], map(1, 0.1)[1]];
+  if (S["coverage.canards"] === "on" && geo.front) {
+    const cm = wingMapper(geo, pose, "full", "front");
+    const cp = toW(dens(can.pts), cm);
+    out.canards.push(cp, cp.map(([x, y]) => [x, -y]));
+    can.bones.forEach(b => { const o = []; for (let i = 0; i < b.length - 1; i++) for (let s = 0; s <= 6; s++) { const t = s / 6; o.push([b[i][0] + (b[i + 1][0] - b[i][0]) * t, b[i][1] + (b[i + 1][1] - b[i][1]) * t]); } const w = toW(o, cm); out.bones.push(w, w.map(([x, y]) => [x, -y])); });
+  }
+  return out;
+}
+
+function planformClip(geo, pt) {
+  const p = new Path2D();
+  const st = geo.wst;
+  [1, -1].forEach(sgn => {
+    const pts = st.map(s => [s[1] + 0.02, sgn * s[0]]).concat(st.slice().reverse().map(s => [s[2] - 0.02, sgn * s[0]]));
+    pts.forEach((q, i) => { const v = pt.proj.f(q[0], q[1], 0); i ? p.lineTo(v[0], v[1]) : p.moveTo(v[0], v[1]); });
+    p.closePath();
+  });
+  if (geo.front) [1, -1].forEach(sgn => {
+    const st2 = geo.front;
+    const pts = st2.map(s => [s[1] + 0.02, sgn * s[0]]).concat(st2.slice().reverse().map(s => [s[2] - 0.02, sgn * s[0]]));
+    pts.forEach((q, i) => { const v = pt.proj.f(q[0], q[1], 0); i ? p.lineTo(v[0], v[1]) : p.moveTo(v[0], v[1]); });
+    p.closePath();
+  });
+  return p;
+}
+function bandsClip(geo, pt, bands) {
+  const p = new Path2D();
+  const b = decalBounds(geo.pl);
+  bands.forEach(([lo, hi]) => {
+    [1, -1].forEach(sgn => {
+      const y0 = sgn * lo, y1 = sgn * Math.min(hi, 20);
+      const a = pt.proj.f(b.hi[0], y0, 0), c = pt.proj.f(b.lo[0], y1, 0);
+      p.rect(Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.abs(c[0] - a[0]), Math.abs(c[1] - a[1]));
+    });
+  });
+  return p;
+}
+
+function drawDragon(geo, pt, surface) {
+  if (S["shape.style"] === "none") return null;
+  if (S["shape.style"] === "seraph") return drawSeraph(geo, pt, surface);
+  const g = S["shape.anatomy"] === "real" ? dragonGeometryReal(geo) : dragonGeometry(geo);
+  const fill = S["fill.fill"];
+  const fin = S["fill.finish"];
+  let c1 = ref(S["fill.color"], fin), c2 = ref(S["fill.color2"], fin);
+  const facing = 0.93;
+  const k = pt.k;
+  if (fill === "ghost" || surface === "ghost") {
+    const b = baseSpec();
+    const gl = b.finish === "gloss" || b.finish === "chrome" || b.finish === "candy" ? FINISH.matte : FINISH.gloss;
+    c1 = { hex: b.hex, rough: gl[0], metal: b.metal, ghost: true };
+    c2 = c1;
+  }
+  const bands = g.exact ? geo.pl.meta.dragon.bands : [[0, geo.spineHalf], [geo.root, 20]];
+  pt.both(ctx => { ctx.save(); if (!g.real) ctx.clip(bandsClip(geo, pt, bands)); });
+  const fB = g.real ? 0.55 : facing;
+  const linkPath = g.links && g.links.length ? pt.worldPath(g.links) : null;
+  const bodyPath = pt.worldPath(g.body);
+  const wingPath = pt.worldPath(g.wings.concat(g.canards));
+  const clipW = planformClip(geo, pt);
+  const all = new Path2D(); all.addPath(bodyPath); all.addPath(wingPath);
+  const edge = S["fill.edge"];
+  const ew = S["fill.edge_width"] * 0.01 * k;
+  if (edge !== "none" && ew > 0 && fill !== "outline") {
+    const es = ref(edge);
+    pt.stroke(bodyPath, es, ew * 2, fB);
+    if (linkPath) pt.stroke(linkPath, es, ew * 2, 0.72);
+    pt.both(ctx => { ctx.save(); ctx.clip(clipW); });
+    pt.stroke(wingPath, es, ew * 2, facing);
+    pt.both(ctx => ctx.restore());
+  }
+  const style = S["shape.style"];
+  const boneW = 0.035 * geo.scale * k;
+  if (style === "lineart" || style === "skeletal" || fill === "outline") {
+    const lw = Math.max(0.03 * geo.scale * k, ew);
+    if (style !== "skeletal") {
+      pt.stroke(bodyPath, c1, lw, fB);
+      if (linkPath) pt.stroke(linkPath, c1, lw, 0.72);
+      pt.both(ctx => { ctx.save(); ctx.clip(clipW); });
+      pt.stroke(wingPath, c1, lw, facing);
+      pt.both(ctx => ctx.restore());
+    }
+    if (style === "skeletal") {
+      pt.stroke(pt.worldPath([g.spineLine], false), c1, boneW * 1.4, facing);
+      pt.stroke(pt.worldPath(g.ribs || [], false), c1, boneW * 0.8, facing);
+      const head = g.body[0] ? [g.body[0].slice(0, 5).concat(g.body[0].slice(-5))] : [];
+      pt.fill(pt.worldPath(head), c1, facing);
+    }
+    if (style !== "current") {
+      pt.both(ctx => { ctx.save(); ctx.clip(clipW); });
+      pt.stroke(pt.worldPath(g.bones, false), c1, style === "skeletal" ? boneW * 1.3 : boneW * 0.7, facing);
+      pt.both(ctx => ctx.restore());
+    }
+  } else {
+    if (linkPath) pt.fill(linkPath, fill === "two_tone" ? c2 : c1, 0.72);
+    pt.fill(bodyPath, c1, fB);
+    pt.both(ctx => { ctx.save(); ctx.clip(clipW); });
+    if (fill === "two_tone") pt.fill(wingPath, c2, facing);
+    else if (fill === "gradient") {
+      const a = pt.proj.f(0, g.wingSpan[0] || geo.root, 0), b2 = pt.proj.f(0, g.wingSpan[1] || geo.tip, 0);
+      const a2 = pt.proj.f(0, -(g.wingSpan[0] || geo.root), 0), b3 = pt.proj.f(0, -(g.wingSpan[1] || geo.tip), 0);
+      pt.both((ctx, w) => {
+        [[a, b2, 1], [a2, b3, -1]].forEach(([p0, p1, sg]) => {
+          const gr = ctx.createLinearGradient(p0[0], p0[1], p1[0], p1[1]);
+          gr.addColorStop(0, sideStyle(ctx, w, c1, facing));
+          gr.addColorStop(1, sideStyle(ctx, w, c2, facing));
+          ctx.fillStyle = gr;
+          ctx.save();
+          const half = new Path2D();
+          const bb = decalBounds(geo.pl);
+          const q0 = pt.proj.f(bb.hi[0], 0, 0), q1 = pt.proj.f(bb.lo[0], sg * 20, 0);
+          half.rect(Math.min(q0[0], q1[0]), Math.min(q0[1], q1[1]), Math.abs(q1[0] - q0[0]), Math.abs(q1[1] - q0[1]));
+          ctx.clip(half);
+          if (!(w === "c" && c1.ghost)) ctx.fill(wingPath);
+          ctx.restore();
+        });
+      });
+    } else pt.fill(wingPath, c1, facing);
+    pt.both(ctx => ctx.restore());
+    if (fill === "scales") {
+      const r = 0.09 * geo.scale * k;
+      pt.both((ctx, w) => {
+        ctx.save(); ctx.clip(all);
+        ctx.strokeStyle = sideStyle(ctx, w, c2, facing);
+        ctx.lineWidth = r * 0.22;
+        for (let yy = -r; yy < pt.c.height + r; yy += r * 0.75) {
+          const row = Math.round(yy / (r * 0.75));
+          for (let xx = -r + (row % 2) * r; xx < pt.c.width + r; xx += r * 2) {
+            ctx.beginPath(); ctx.arc(xx, yy, r, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      });
+    }
+    const bs = boneSpec(c1, c2, fill);
+    if (style === "detailed" && g.real) {
+      if (bs) {
+        pt.both(ctx => { ctx.save(); ctx.clip(clipW); });
+        pt.fill(pt.worldPath(g.bonePolys), bs, facing);
+        pt.both(ctx => ctx.restore());
+        pt.fill(pt.worldPath(g.ridge), bs, fB);
+      }
+    } else if (style === "detailed") {
+      pt.both(ctx => { ctx.save(); ctx.clip(clipW); });
+      if (bs) pt.stroke(pt.worldPath(g.bones, false), bs, boneW, facing);
+      pt.both(ctx => ctx.restore());
+      if (g.spineLine && bs) {
+        const zz = [];
+        const a = g.spineLine[0], b = g.spineLine[1];
+        for (let i = 0; i <= 24; i++) { const t = i / 24; zz.push([a[0] + (b[0] - a[0]) * t, (i % 2 ? 1 : -1) * g.Wm * 0.28]); }
+        pt.stroke(pt.worldPath([zz], false), S["shape.bones"] === "loud" ? c2 : bs, boneW * 0.6, facing);
+      }
+    }
+  }
+  pt.both(ctx => ctx.restore());
+  if (g.tail && g.tail.length) {
+    if (fill === "outline" || style === "lineart") pt.stroke(pt.worldPath(g.tail), c1, Math.max(0.03 * geo.scale * k, ew), 0.5);
+    else pt.fill(pt.worldPath(g.tail), c1, 0.5);
+  }
+  pt.both(ctx => { ctx.save(); });
+  if (g.cuts) pt.fill(pt.worldPath(g.cuts), baseSpec(), fB);
+  const eye = S["fill.eye"];
+  if (eye !== "none" && g.eyes && g.eyes.length) {
+    const es = ref(eye);
+    g.eyes.forEach(e => { const v = pt.proj.f(e[0], e[1], 0); const p = new Path2D(); p.ellipse(v[0], v[1], g.eyeR * k * 1.6, g.eyeR * k, 0, 0, Math.PI * 2); pt.fill(p, es, fB); });
+  }
+  pt.both(ctx => ctx.restore());
+  return g;
+}
+
+function finFit(geo) {
+  const st = geo.fin.st;
+  if (!st || st.length < 4) return null;
+  const mg = 0.06 * geo.scale;
+  const z0 = st[0][0], z1 = st[st.length - 1][0];
+  for (let h = z1 - z0; h > 0.12; h -= 0.02) {
+    const w = 0.8 * h;
+    let best = null;
+    for (let zc = z0 + h / 2 + mg; zc <= z1 - h / 2 - mg; zc += 0.02) {
+      let xf = 1e9, xb = -1e9, n = 0;
+      st.forEach(s => { if (s[0] >= zc - h / 2 && s[0] <= zc + h / 2) { xf = Math.min(xf, s[1]); xb = Math.max(xb, s[2]); n++; } });
+      if (n && xf - xb - 2 * mg >= w) {
+        const score = Math.abs(zc - (z0 + 0.45 * (z1 - z0)));
+        if (!best || score < best.score) best = { h: h, x: (xf + xb) / 2, z: zc, score: score };
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+function finFront(geo, z) {
+  const st = geo.fin.st;
+  if (!st.length) return null;
+  return lerpTable(st.map(s => [s[0], s[1], s[2]]), z, 1);
+}
+
+function buildDecals(pl) {
+  const geo = planeGeo(pl);
+  const b = decalBounds(pl);
+  const k = Math.min(2048 / (b.hi[0] - b.lo[0]), 2048 / (b.hi[1] - b.lo[1]));
+  const projs = makeProj(b, k);
+  const P = projs.map(p => new Painter(p, k));
+  const [top, bot, left, right] = P;
+  const sides = [left, right];
+  const m = pl.meta, sc = geo.scale;
+  const base = baseSpec();
+
+  if (S["extras.antiglare"] !== "none" && m.canopy_x != null) {
+    const sp = S["extras.antiglare"] === "matte" ? { hex: base.hex, rough: FINISH.matte[0], metal: 0 } : { hex: "#26282c", rough: FINISH.matte[0], metal: 0 };
+    const x0 = m.canopy_x + 0.05, x1 = m.canopy_x + 1.6 * sc, w = 0.32 * sc;
+    const poly = [[x0, w, 0], [x1, w * 0.45, 0], [x1, -w * 0.45, 0], [x0, -w, 0]];
+    top.fill(top.worldPath([poly]), sp, 0.25);
+  }
+
+  const dg = drawDragon(geo, top, "top");
+  if (S["extras.motto"] !== "none" && /wings/.test(S["extras.motto_place"])) drawWingMotto(geo, top);
+  if (S["coverage.underside"] !== "none") drawDragon(geo, bot, S["coverage.underside"] === "ghost" ? "ghost" : "bottom");
+
+  if (S["extras.le_stripe"] !== "none") {
+    const sp = ref(S["extras.le_stripe"]);
+    const w = 0.1 * sc;
+    const st = geo.wst;
+    [top, bot].forEach(pt => {
+      [1, -1].forEach(sg => {
+        if (S["extras.le_style"] === "labyrinth") {
+          const y0 = geo.root + 0.05, y1 = geo.tip - 0.05;
+          const dep = w * 1.1;
+          const n = Math.max(4, Math.round((y1 - y0) / (dep * 1.5)));
+          const at = (t, dd) => { const yy = y0 + (y1 - y0) * t; return pt.proj.f(geo.LE(yy) - 0.03 * sc - dd * dep * 0.8, sg * yy, 0); };
+          const p = new Path2D();
+          [0, 1.25].forEach(dd => { for (let i = 0; i <= 80; i++) { const q = at(i / 80, dd); i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]); } });
+          const unit = [[0, 0], [0, 1], [0.78, 1], [0.78, 0.32], [0.42, 0.32], [0.42, 0.66]];
+          for (let j = 0; j < n; j++) unit.forEach(([u, dd], i) => { const q = at((j + 0.1 + u * 0.85) / n, dd); i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]); });
+          pt.stroke(p, sp, dep * 0.16 * pt.k, 0.0, "miter");
+        } else {
+          const pts = st.map(s => [s[1] + 0.05, sg * s[0]]).concat(st.slice().reverse().map(s => [s[1] - w, sg * s[0]]));
+          pt.fill(pt.worldPath([pts]), sp, 0.0);
+        }
+      });
+    });
+  }
+
+  if (S["extras.stencils"] !== "none") {
+    const sp = S["extras.stencil_color"] === "grey" ? { hex: "#9a9da3", rough: 0.5, metal: 0 } : ref(S["extras.stencil_color"]);
+    [1, -1].forEach(sg => {
+      const y = sg * (geo.root + 0.35 * sc), x = geo.LE(Math.abs(y)) - 0.55 * sc;
+      const v = top.proj.f(x, y, 0);
+      top.both((ctx, w) => { ctx.save(); ctx.translate(v[0], v[1]); ctx.rotate(sg > 0 ? -Math.PI / 2 : Math.PI / 2); ctx.fillStyle = sideStyle(ctx, w, sp, 0.9); drawText(ctx, "NO STEP", "Bahnschrift", 0.06 * sc * k, false); ctx.fillRect(-0.4 * sc * k, 0.06 * sc * k, 0.8 * sc * k, 0.012 * sc * k); ctx.restore(); });
+    });
+  }
+
+  const finS = S["fin.size"];
+  const fb = m.fin_badge;
+  const finTop = geo.fin.st.length ? geo.fin.st[geo.fin.st.length - 1][0] : (fb ? fb.center[1] + 0.6 : 2);
+  const finY = fb && fb.y ? fb.y : 0;
+  sides.forEach((pt, si) => {
+    const sgn = si === 0 ? -1 : 1;
+    const yFace = sgn * (finY + 0.3);
+    if (S["extras.cheatline"] !== "none" && m.lettering) {
+      const sp = ref(S["extras.cheatline"]);
+      const z = m.lettering.center[1] - 0.2 * sc;
+      const xa = pl.mesh.hi[0] - 1.6 * sc, xb = (geo.fin.st.length ? geo.fin.st[0][1] : -4) + 0.2;
+      const st = S["extras.cheatline_style"];
+      const t = 0.035 * sc;
+      let polys;
+      if (st === "tapered") polys = [[[xa, 0, z + t * 1.6], [xb, 0, z + t * 0.15], [xb, 0, z - t * 0.15], [xa, 0, z - t * 1.6]]];
+      else if (st === "double") polys = [[[xa, 0, z + t * 1.5], [xb, 0, z + t * 1.5], [xb, 0, z + t * 0.7], [xa, 0, z + t * 0.7]], [[xa, 0, z - t * 0.7], [xb, 0, z - t * 0.7], [xb, 0, z - t * 1.5], [xa, 0, z - t * 1.5]]];
+      else polys = [[[xa, 0, z + t * 0.6], [xb, 0, z + t * 0.6], [xb, 0, z - t * 0.6], [xa, 0, z - t * 0.6]]];
+      pt.fill(pt.worldPath(polys), sp, 0.3);
+    }
+    if (S["fin.tip"] !== "none" && geo.fin.st.length) {
+      const sp = ref(S["fin.tip"]);
+      const zt = finTop + 0.05, zb = finTop - S["fin.tip_height"] * sc;
+      const fr = geo.fin.st[geo.fin.st.length - 1];
+      const fl = lerpTable(geo.fin.st, zb, 1), bl = lerpTable(geo.fin.st, zb, 2);
+      const poly = [[Math.max(fr[1], fl) + 0.3, 0, zt + 0.3], [Math.min(fr[2], bl) - 0.3, 0, zt + 0.3], [Math.min(fr[2], bl) - 0.3, 0, zb], [Math.max(fr[1], fl) + 0.3, 0, zb]];
+      pt.fill(pt.worldPath([poly]), sp, 0.5);
+    }
+    if (S["fin.band"] !== "none" && geo.fin.st.length) {
+      const zc = (geo.fin.st[0][0] + finTop) / 2 + 0.25 * (finTop - geo.fin.st[0][0]);
+      const h = 0.09 * sc;
+      const fl = lerpTable(geo.fin.st, zc, 1) + 0.3, bl = lerpTable(geo.fin.st, zc, 2) - 0.3;
+      if (S["fin.band"] === "labyrinth") {
+        const sp = ref("main");
+        const p = new Path2D();
+        const a = pt.proj.f(fl, 0, zc + h * 1.4), c = pt.proj.f(bl, 0, zc - h * 1.4);
+        const x0 = Math.min(a[0], c[0]), x1 = Math.max(a[0], c[0]), y0 = a[1], y1 = c[1];
+        const hh = (y1 - y0), step = hh * 0.9;
+        p.moveTo(x0, y0); p.lineTo(x1, y0); p.moveTo(x0, y1); p.lineTo(x1, y1);
+        for (let x = x0; x < x1; x += step * 2) { p.moveTo(x, y1 - hh * 0.2); p.lineTo(x, y0 + hh * 0.25); p.lineTo(x + step, y0 + hh * 0.25); p.lineTo(x + step, y1 - hh * 0.45); p.lineTo(x + step * 0.45, y1 - hh * 0.45); p.lineTo(x + step * 0.45, y0 + hh * 0.55); }
+        pt.stroke(p, sp, hh * 0.12, 0.5, "miter");
+      } else {
+        const sp = ref(S["fin.band"]);
+        pt.fill(pt.worldPath([[[fl, 0, zc + h], [bl, 0, zc + h], [bl, 0, zc - h], [fl, 0, zc - h]]]), sp, 0.5);
+      }
+    }
+    if (S["coverage.fin_tail"] === "on" && geo.fin.st.length > 2) {
+      const sp = S["fill.fill"] === "ghost" ? Object.assign({}, baseSpec(), { ghost: true, rough: FINISH.gloss[0] }) : ref(S["fill.color"], S["fill.finish"]);
+      const z0 = geo.fin.st[0][0] - 0.05, z1 = finTop - 0.2 * sc;
+      const pts = [], pts2 = [];
+      const N = 16;
+      for (let i = 0; i <= N; i++) {
+        const t = i / N, z = z0 + (z1 - z0) * t;
+        const xf = lerpTable(geo.fin.st, z, 1) - (0.18 + 0.1 * Math.sin(t * Math.PI * 2)) * sc;
+        const wdt = (0.06 - 0.035 * t) * sc;
+        pts.push([xf + wdt, 0, z]); pts2.push([xf - wdt, 0, z]);
+      }
+      const end = pts[pts.length - 1], e2 = pts2[pts2.length - 1];
+      const zc = end[2], xc = (end[0] + e2[0]) / 2, w = 0.14 * sc;
+      const head = S["shape.tail_end"] === "trident" ? [[xc - w, 0, zc], [xc - w, 0, zc + w * 1.2], [xc - w * 0.5, 0, zc + 0.4 * w], [xc, 0, zc + w * 1.6], [xc + w * 0.5, 0, zc + 0.4 * w], [xc + w, 0, zc + w * 1.2], [xc + w, 0, zc]] : [[xc - w, 0, zc], [xc, 0, zc + w * 1.6], [xc + w, 0, zc]];
+      pt.fill(pt.worldPath([pts.concat(head.slice().reverse()).concat(pts2.slice().reverse())]), sp, 0.5);
+    }
+    if (S["coverage.sides"] !== "none" && m.lettering) {
+      const sp = ref(S["fill.color"], S["fill.finish"]);
+      const xc = (m.canopy_x != null ? m.canopy_x : m.lettering.center[0]) - 1.6 * sc, zc = m.lettering.center[1] + 0.05;
+      if (S["coverage.sides"] === "claws") {
+        const polys = [0, 1, 2].map(i => { const dx = i * 0.16 * sc; return [[xc + dx + 0.25 * sc, 0, zc + 0.3 * sc], [xc + dx + 0.29 * sc, 0, zc + 0.28 * sc], [xc + dx - 0.2 * sc, 0, zc - 0.3 * sc], [xc + dx - 0.26 * sc, 0, zc - 0.32 * sc]]; });
+        pt.fill(pt.worldPath(polys), sp, 0.4);
+      } else {
+        const r = 0.07 * sc * k;
+        const a = pt.proj.f(xc + 2.2 * sc, 0, zc + 0.08 * sc), c = pt.proj.f(xc - 3.0 * sc, 0, zc - 0.08 * sc);
+        pt.both((ctx, w) => { ctx.save(); ctx.beginPath(); ctx.rect(Math.min(a[0], c[0]), a[1], Math.abs(c[0] - a[0]), c[1] - a[1]); ctx.clip(); ctx.strokeStyle = sideStyle(ctx, w, sp, 0.4); ctx.lineWidth = r * 0.25; for (let yy = a[1] - r; yy < c[1] + r; yy += r * 0.75) { const row = Math.round(yy / (r * 0.75)); for (let xx = Math.min(a[0], c[0]) - r + (row % 2) * r; xx < Math.max(a[0], c[0]) + r; xx += 2 * r) { ctx.beginPath(); ctx.arc(xx, yy, r, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); } } ctx.restore(); });
+      }
+    }
+    if (S["extras.intake"] === "chevron" && pl.meta.intake) {
+      const sp = trimSpec();
+      const [xi, zi] = pl.meta.intake;
+      const h = 0.18 * sc;
+      [0, 1, 2].forEach(i => {
+        const x = xi - i * h * 0.9;
+        pt.fill(pt.worldPath([[[x, 0, zi + h * 0.6], [x - h * 0.5, 0, zi], [x, 0, zi - h * 0.6], [x - h * 0.25, 0, zi - h * 0.6], [x - h * 0.75, 0, zi], [x - h * 0.25, 0, zi + h * 0.6]]]), sp, 0.4);
+      });
+    }
+
+    if (fb && S["fin.emblem"] !== "none") {
+      let h = fb.height * finS;
+      const dz = S["fin.position"] === "high" ? 0.18 * sc : S["fin.position"] === "low" ? -0.18 * sc : 0;
+      let cx = fb.center[0], cz = fb.center[1] + dz;
+      const ff = S["fin.position"] === "fit" ? finFit(geo) : null;
+      if (ff) { h = Math.min(h, 0.85 * ff.h); cx = ff.x; cz = ff.z; }
+      const useZero = S["fin.emblem"] === "zero";
+      const em = emblemOptions(useZero);
+      const beside = !useZero && S["emblem.zero"] === "beside";
+      const facing = 0.5;
+      const drawAt = (o, x, z, hh) => {
+        const mpu = hh / 110;
+        const v = pt.proj.f(x, 0, z);
+        const cxs = [];
+        pt.both((ctx, w) => { ctx.save(); ctx.translate(v[0], v[1]); ctx.scale(pt.k * mpu, pt.k * mpu); ctx.translate(-50, -61); cxs.push([ctx, w]); });
+        drawEmblem({ cxs: cxs }, o);
+        pt.both(ctx => ctx.restore());
+      };
+      if (beside) {
+        drawAt(em, cx - 0.22 * h, cz, h);
+        drawAt(emblemOptions(true), cx + 0.62 * h, cz - 0.1 * h, h * 0.5);
+      } else drawAt(em, cx, cz, h);
+      let below = cz - h * 0.56;
+      if (S["pilot.lettering"] === "under") {
+        const sp = ref(S["pilot.color"], S["pilot.finish"]);
+        const v = pt.proj.f(beside ? cx - 0.22 * h : cx, 0, below - 0.07 * h);
+        pt.both((ctx, w) => { ctx.save(); ctx.translate(v[0], v[1]); ctx.fillStyle = sideStyle(ctx, w, sp, 0.5); drawText(ctx, "0OPS", S["pilot.font"], 0.11 * h * pt.k, S["pilot.slashed"] === "yes"); ctx.restore(); });
+        below -= 0.2 * h;
+      }
+      if (S["extras.motto"] !== "none" && /fin/.test(S["extras.motto_place"])) {
+        const sp = ref(S["extras.motto_color"]);
+        const txt = S["extras.motto"] === "sword" ? "THE SWORD, OUR ORATOR" : S["extras.motto_text"];
+        const v = pt.proj.f(beside ? cx - 0.22 * h : cx, 0, below - 0.06 * h);
+        pt.both((ctx, w) => { ctx.save(); ctx.translate(v[0], v[1]); ctx.fillStyle = sideStyle(ctx, w, sp, 0.5); drawText(ctx, txt, "Castellar", 0.055 * h * pt.k, false); ctx.restore(); });
+        below -= 0.14 * h;
+      }
+      if (S["fin.number"] === "text") {
+        const sp = ref(S["fin.number_color"]);
+        const v = pt.proj.f(cx - 0.1 * sc, 0, below - 0.2 * sc);
+        pt.both((ctx, w) => { ctx.save(); ctx.translate(v[0], v[1]); ctx.fillStyle = sideStyle(ctx, w, sp, 0.5); drawText(ctx, S["fin.number_text"], S["pilot.font"], 0.22 * sc * pt.k, S["pilot.slashed"] === "yes"); ctx.restore(); });
+      }
+    }
+
+    if (m.lettering) {
+      const lt = m.lettering;
+      const sz = S["pilot.size"];
+      const H = lt.height * sz;
+      let x = lt.center[0], z = lt.center[1];
+      if (S["pilot.position"] === "aft") x -= 0.9 * sc;
+      if (S["pilot.position"] === "low") z -= 0.22 * sc;
+      const sp = ref(S["pilot.color"], S["pilot.finish"]);
+      const wd = S["pilot.wording"];
+      const lines = wd === "0ops" ? ["0OPS"] : wd === "joined" ? ["0OPS", "DEVIL COMPANY"] : wd === "devil" ? ["DEVIL COMPANY"] : wd === "red" ? ["RED COMPANY"] : [S["pilot.custom_text"]];
+      const v = pt.proj.f(x, 0, z);
+      const sl = S["pilot.slashed"] === "yes";
+      pt.both((ctx, w) => {
+        ctx.save(); ctx.translate(v[0], v[1]); ctx.fillStyle = sideStyle(ctx, w, sp, 0.5);
+        if (lines.length === 2) {
+          drawText(ctx, lines[0], S["pilot.font"], H * pt.k, sl);
+          ctx.translate(0, H * 0.95 * pt.k);
+          drawText(ctx, lines[1], S["pilot.font"], H * 0.42 * pt.k, sl);
+        } else drawText(ctx, lines[0], S["pilot.font"], (lines[0].length > 6 ? H * 0.6 : H) * pt.k, sl);
+        ctx.restore();
+      });
+      if (S["extras.motto"] !== "none" && S["extras.motto_place"] === "side") {
+        const ms = ref(S["extras.motto_color"]);
+        const txt = S["extras.motto"] === "sword" ? "THE SWORD, OUR ORATOR" : S["extras.motto_text"];
+        const v2 = pt.proj.f(x, 0, z - H * (lines.length === 2 ? 1.6 : 1.1));
+        pt.both((ctx, w) => { ctx.save(); ctx.translate(v2[0], v2[1]); ctx.fillStyle = sideStyle(ctx, w, ms, 0.5); drawText(ctx, txt, "Castellar", H * 0.32 * pt.k, false); ctx.restore(); });
+      }
+      const km = m.kill_marks;
+      const n = parseInt(S["pilot.kills"], 10) || 0;
+      if (km && n > 0) {
+        const kh = km.height * sz;
+        const style = S["pilot.kill_style"];
+        const nm = style === "jet" ? "kill" : style;
+        const pitch = kh * (style === "trident" ? 0.62 : 1) + km.gap * sz;
+        const x0 = km.start[0] + (x - lt.center[0]), z0 = km.start[1] + (z - lt.center[1]) + (sz - 1) * lt.height * 0.5;
+        const ks = sp;
+        for (let i = 0; i < n; i++) {
+          const xi = x0 - (i + 0.5) * pitch;
+          const vv = pt.proj.f(xi, 0, z0);
+          const fp = nm === "star" ? figurePaths("star") : nm === "kill" ? { fills: [new Path2D(ARTP.kill.fills[0])], cuts: [] } : figurePaths(nm);
+          const boxH = nm === "kill" ? 100 : 120;
+          pt.both((ctx, w) => {
+            ctx.save(); ctx.translate(vv[0], vv[1]);
+            const s2 = kh * pt.k / (nm === "kill" ? 100 : 112);
+            ctx.scale(s2, s2); ctx.translate(-50, -(boxH / 2));
+            ctx.fillStyle = sideStyle(ctx, w, ks, 0.5);
+            fp.fills.forEach(p => ctx.fill(p));
+            ctx.fillStyle = sideStyle(ctx, w, baseSpec(), 0.5);
+            fp.cuts.forEach(p => ctx.fill(p));
+            ctx.restore();
+          });
+        }
+      }
+      if (S["extras.stencils"] !== "none") {
+        const ss = S["extras.stencil_color"] === "grey" ? { hex: "#9a9da3", rough: 0.5, metal: 0 } : ref(S["extras.stencil_color"]);
+        const zr = km && n > 0 ? Math.max(z + 0.32 * sc, km.start[1] + (z - lt.center[1]) + (sz - 1) * lt.height * 0.5 + km.height * sz * 0.5 + 0.08 * sc) : z + 0.32 * sc;
+        const items = [["RESCUE", (m.canopy_x != null ? m.canopy_x : x) + 0.6 * sc, zr]];
+        if (S["extras.stencils"] === "full") items.push(["DANGER", x + 2.4 * sc, z - 0.2 * sc], ["NO STEP", x - 2.2 * sc, z + 0.2 * sc], ["FUEL", x - 3.4 * sc, z - 0.05 * sc], ["JET INTAKE", x + 1.6 * sc, z - 0.35 * sc]);
+        items.forEach(([t, xx, zz]) => { const vv = pt.proj.f(xx, 0, zz); pt.both((ctx, w) => { ctx.save(); ctx.translate(vv[0], vv[1]); ctx.fillStyle = sideStyle(ctx, w, ss, 0.5); drawText(ctx, t, "Bahnschrift", 0.045 * sc * pt.k, false); ctx.restore(); }); });
+      }
+    }
+  });
+  return { painters: P, bounds: b, geo: geo };
+}
+
+function emblemOptions(currentShield) {
+  const fin = S["emblem.finish"];
+  const fieldName = S["emblem.field"];
+  if (currentShield) return { design: "zero", frame: "shield", field: ref(fieldName, fieldName === "black" ? null : fin), figure: ref(S["emblem.color"], fin), outlineSp: ref(S["emblem.outline_color"], fin), outlineW: parseFloat(S["emblem.outline"]), style: "fill", zero: "none" };
+  return {
+    design: S["emblem.design"], frame: S["emblem.frame"], zero: S["emblem.zero"], style: S["emblem.style"],
+    field: ref(fieldName, fieldName === "black" ? null : fin), figure: ref(S["emblem.color"], fin), outlineSp: ref(S["emblem.outline_color"], fin), outlineW: parseFloat(S["emblem.outline"]),
+    textInside: S["pilot.lettering"] === "inside" ? "0OPS" : null
+  };
+}
+
+const VS = `#version 300 es
+in vec4 aPos; in vec4 aNrm; in vec2 aUv;
+uniform vec3 uLo, uHi; uniform mat4 uVP;
+out vec3 vP; out vec3 vN; out vec2 vUv; flat out int vKind;
+void main() {
+  vec3 p = uLo + (aPos.xyz + 32767.0) / 65534.0 * (uHi - uLo);
+  vP = p; vN = aNrm.xyz; vUv = aUv; vKind = int(aPos.w + 0.5);
+  gl_Position = uVP * vec4(p, 1.0);
+}`;
+const DVS = `#version 300 es
+in vec4 aPos;
+uniform vec3 uLo, uHi, uBLo, uBHi; uniform int uProj;
+flat out int vKind;
+vec3 projUVD(vec3 p, int k) {
+  vec3 s = uBHi - uBLo;
+  if (k == 0) return vec3((uBHi.y - p.y) / s.y, (uBHi.x - p.x) / s.x, (uBHi.z - p.z) / s.z);
+  if (k == 1) return vec3((p.y - uBLo.y) / s.y, (uBHi.x - p.x) / s.x, (p.z - uBLo.z) / s.z);
+  if (k == 2) return vec3((p.x - uBLo.x) / s.x, (uBHi.z - p.z) / s.z, (p.y - uBLo.y) / s.y);
+  return vec3((uBHi.x - p.x) / s.x, (uBHi.z - p.z) / s.z, (uBHi.y - p.y) / s.y);
+}
+void main() {
+  vec3 p = uLo + (aPos.xyz + 32767.0) / 65534.0 * (uHi - uLo);
+  vKind = int(aPos.w + 0.5);
+  vec3 q = projUVD(p, uProj);
+  gl_Position = vec4(q.x * 2.0 - 1.0, q.y * 2.0 - 1.0, q.z * 2.0 - 1.0, 1.0);
+}`;
+const DFS = `#version 300 es
+precision highp float;
+flat in int vKind; out vec4 o;
+void main() { if (vKind != 0 && vKind != 3 && vKind != 4) discard; o = vec4(1.0); }`;
+const FS = `#version 300 es
+precision highp float;
+in vec3 vP; in vec3 vN; in vec2 vUv; flat in int vKind;
+out vec4 outColor;
+uniform sampler2D uC0, uM0, uD0, uC1, uM1, uD1, uC2, uM2, uD2, uC3, uM3, uD3, uLines;
+uniform vec3 uBLo, uBHi, uCam, uLo, uHi;
+uniform vec3 uBase, uFadeCol; uniform float uBaseR, uBaseM;
+uniform int uTex, uTexLook, uFade; uniform float uTexScale, uTexStr, uFadeStr, uPanel, uWeather, uScale, uHasLines;
+uniform vec4 uTipA[2]; uniform vec4 uTipX[2]; uniform vec3 uTipC[2]; uniform vec2 uTipM[2]; uniform int uTipP[2];
+uniform vec4 uNose; uniform int uNoseP; uniform float uNoseZ; uniform vec3 uNoseC; uniform vec2 uNoseM; uniform vec3 uNoseMin, uNoseMax;
+uniform vec4 uPitot; uniform vec3 uPitotC; uniform vec2 uPitotM; uniform vec3 uPitotMin, uPitotMax;
+uniform int uStore; uniform vec3 uStoreC; uniform vec2 uStoreM;
+vec3 projUVD(vec3 p, int k) {
+  vec3 s = uBHi - uBLo;
+  if (k == 0) return vec3((uBHi.y - p.y) / s.y, (uBHi.x - p.x) / s.x, (uBHi.z - p.z) / s.z);
+  if (k == 1) return vec3((p.y - uBLo.y) / s.y, (uBHi.x - p.x) / s.x, (p.z - uBLo.z) / s.z);
+  if (k == 2) return vec3((p.x - uBLo.x) / s.x, (uBHi.z - p.z) / s.z, (p.y - uBLo.y) / s.y);
+  return vec3((uBHi.x - p.x) / s.x, (uBHi.z - p.z) / s.z, (uBHi.y - p.y) / s.y);
+}
+float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+vec3 hash3(vec3 p) { return vec3(hash(p), hash(p + 17.1), hash(p + 31.7)); }
+float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }
+float greek(vec2 q) {
+  ivec2 c = ivec2(floor(fract(q) * 8.0));
+  int rows[8] = int[8](255, 129, 189, 165, 173, 161, 191, 128);
+  int r = rows[7 - c.y];
+  return float((r >> (7 - c.x)) & 1);
+}
+float pattern(vec3 P, vec3 Ng, out float edgeAA) {
+  vec3 a = abs(Ng);
+  vec2 q = a.z > a.x && a.z > a.y ? P.xy : (a.y > a.x ? P.xz : P.yz);
+  q.y = abs(q.y) + (a.z > a.x && a.z > a.y ? 0.0 : 0.0);
+  float sc = uTexScale;
+  edgeAA = 1.0;
+  if (uTex == 1) {
+    vec2 p = q / (0.02 * sc);
+    vec2 c = floor(p);
+    float ph = mod(c.x + c.y, 4.0);
+    bool horiz = ph < 2.0;
+    vec2 f = fract(p);
+    float along = horiz ? f.x : f.y;
+    float across = horiz ? f.y : f.x;
+    float h = sin(across * 3.14159) * (0.75 + 0.25 * sin(along * 6.28318));
+    float w = fwidth(p.x) + fwidth(p.y);
+    edgeAA = clamp(1.6 - w, 0.0, 1.0);
+    return (horiz ? 0.35 : 0.65) + 0.35 * (h - 0.5);
+  }
+  if (uTex == 2) {
+    vec2 p = q / (0.09 * sc);
+    float dA = length(fract(p) - vec2(0.5, 0.0));
+    float dB = length(fract(p + vec2(0.5, 0.5)) - vec2(0.5, 0.0));
+    float d = dA < 0.5 ? dA : dB;
+    float w = fwidth(p.x) * 2.0;
+    edgeAA = clamp(1.5 - fwidth(p.x) * 6.0, 0.0, 1.0);
+    return 0.25 + 0.6 * smoothstep(0.2, 0.47 - w, d) - 0.5 * smoothstep(0.47 - w, 0.5, d);
+  }
+  if (uTex == 3) {
+    vec3 p = vec3(P.x, abs(P.y), P.z) / vec3(2.6, 1.4, 1.1) / sc * 1.3;
+    vec3 i = floor(p); float best = 9.0; float val = 0.0;
+    for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec3 c = i + vec3(x, y, z); vec3 o = c + hash3(c); float d = length(p - o);
+      if (d < best) { best = d; val = hash(c + 5.3); }
+    }
+    edgeAA = 1.0;
+    return val < 0.6 ? 0.0 : 1.0;
+  }
+  if (uTex == 4) {
+    vec2 p = q / (0.06 * sc);
+    vec2 r = vec2(1.0, 1.7320508); vec2 h = r * 0.5;
+    vec2 a1 = mod(p, r) - h; vec2 b1 = mod(p - h, r) - h;
+    vec2 g = dot(a1, a1) < dot(b1, b1) ? a1 : b1;
+    vec2 ag = abs(g);
+    float e = 0.5 - max(dot(ag, normalize(vec2(1.0, 1.7320508))), ag.x);
+    float w = fwidth(p.x) * 1.5;
+    edgeAA = clamp(1.5 - fwidth(p.x) * 6.0, 0.0, 1.0);
+    return smoothstep(0.0, 0.06 + w, e);
+  }
+  if (uTex == 5) {
+    vec2 p = q / (0.24 * sc);
+    edgeAA = clamp(1.5 - fwidth(p.x) * 12.0, 0.0, 1.0);
+    return greek(p);
+  }
+  return 0.5;
+}
+vec3 srgb2lin(vec3 c) { return pow(c, vec3(2.2)); }
+vec3 sky(vec3 d, float r) {
+  float up = d.z;
+  vec3 top = vec3(0.62, 0.66, 0.72), hor = vec3(0.86, 0.86, 0.86), gnd = vec3(0.16, 0.15, 0.14);
+  vec3 c = up > 0.0 ? mix(hor, top, pow(up, 0.6)) : mix(hor * 0.6, gnd, pow(-up, 0.5));
+  float sharp = 1.0 - r;
+  float band = smoothstep(0.08, 0.0, abs(up - 0.38)) * smoothstep(0.0, 0.5, sharp);
+  float band2 = smoothstep(0.05, 0.0, abs(up - 0.72)) * smoothstep(0.0, 0.5, sharp);
+  c += vec3(0.9) * band + vec3(0.5) * band2;
+  vec3 sun = normalize(vec3(0.35, -0.55, 0.75));
+  float s = max(dot(d, sun), 0.0);
+  c += vec3(1.0, 0.96, 0.9) * (pow(s, mix(500.0, 8.0, r)) * mix(6.0, 0.6, r));
+  return c;
+}
+vec3 lightIt(vec3 albedo, float rough, float metal, vec3 N, vec3 V) {
+  rough = clamp(rough, 0.07, 1.0);
+  vec3 F0 = mix(vec3(0.04), albedo, metal);
+  float NdV = max(dot(N, V), 0.001);
+  vec3 F = F0 + (1.0 - F0) * pow(1.0 - NdV, 5.0) * (1.0 - rough * 0.7);
+  vec3 R = reflect(-V, N);
+  vec3 spec = mix(sky(R, rough), (sky(N, 1.0) + sky(R, 1.0)) * 0.5, rough) * F;
+  vec3 L = normalize(vec3(0.35, -0.55, 0.75));
+  vec3 H = normalize(L + V);
+  float NdL = max(dot(N, L), 0.0), NdH = max(dot(N, H), 0.0);
+  float a = rough * rough, a2 = a * a;
+  float dd = NdH * NdH * (a2 - 1.0) + 1.0;
+  float D = a2 / (3.14159 * dd * dd);
+  float k = (rough + 1.0) * (rough + 1.0) / 8.0;
+  float G = NdL / (NdL * (1.0 - k) + k) * NdV / (NdV * (1.0 - k) + k);
+  vec3 sunSpec = D * G * F / max(4.0 * NdL * NdV, 0.001) * NdL * 2.2;
+  vec3 diff = albedo * (1.0 - metal) * (NdL * 1.5 + 0.55 * (0.6 + 0.4 * N.z));
+  return diff + spec + sunSpec;
+}
+void decal(sampler2D C, sampler2D M, sampler2D D, int k, vec3 P, vec3 Ng, inout vec3 col, inout float rough, inout float metal, inout float cover) {
+  vec3 q = projUVD(P, k);
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return;
+  vec4 m = texture(M, q.xy);
+  if (m.a < 0.004) return;
+  float facing = k == 0 ? Ng.z : k == 1 ? -Ng.z : k == 2 ? -Ng.y : Ng.y;
+  if (facing < m.b - 0.01) return;
+  vec3 s = uBHi - uBLo;
+  float depthRange = k < 2 ? s.z : s.y;
+  float dmap = texture(D, q.xy).r;
+  if (q.z > dmap + 0.03 / depthRange) return;
+  vec4 c = texture(C, q.xy);
+  col = mix(col, c.rgb, c.a);
+  rough = mix(rough, m.r, m.a);
+  metal = mix(metal, m.g, m.a);
+  cover = max(cover, c.a);
+}
+void main() {
+  vec3 P = vP;
+  vec3 Ng = normalize(cross(dFdx(P), dFdy(P)));
+  vec3 N = normalize(vN);
+  if (dot(Ng, N) < 0.0) Ng = -Ng;
+  vec3 V = normalize(uCam - P);
+  if (dot(N, V) < 0.0 && vKind != 1) N = -N;
+  vec3 col = uBase; float rough = uBaseR, metal = uBaseM; float cover = 0.0;
+  if (vKind == 1) {
+    vec3 c = lightIt(vec3(0.02, 0.025, 0.03), 0.04, 0.0, N, V);
+    outColor = vec4(pow(c / (1.0 + c), vec3(1.0 / 2.2)), 1.0);
+    return;
+  }
+  if (vKind == 3) { col = vec3(0.12); rough = 0.55; metal = 0.5; }
+  else {
+    if (uFade == 1) col = mix(col, uFadeCol, uFadeStr * smoothstep(0.15, -0.55, Ng.z));
+    if (uFade == 2) col = mix(col, uFadeCol, uFadeStr * smoothstep(uLo.x * 0.15 + uHi.x * 0.85 - 6.0 * uScale, uLo.x + 0.5, P.x));
+    if (uFade == 3) col = mix(col, uFadeCol, uFadeStr * smoothstep(uHi.x * 0.15 + uLo.x * 0.85 + 6.0 * uScale, uHi.x - 0.5, P.x));
+    if (uFade == 4) col = mix(col, uFadeCol, uFadeStr * smoothstep(0.35, 0.95, Ng.z));
+    if (uTex > 0 && vKind != 2) {
+      float aa;
+      float h = pattern(P, Ng, aa);
+      float st = uTexStr * aa;
+      if (uTexLook != 1) col = col * (1.0 + 0.9 * st * (h - 0.5)) + vec3(0.03) * st * (h - 0.5);
+      if (uTexLook != 0) rough = clamp(rough + 0.5 * st * (h - 0.5), 0.03, 1.0);
+      if (uTex == 1 || uTex == 2 || uTex == 4) {
+        float hx = dFdx(h), hy = dFdy(h);
+        vec3 dpx = dFdx(P), dpy = dFdy(P);
+        vec3 r1 = cross(dpy, N), r2 = cross(N, dpx);
+        float det = dot(dpx, r1);
+        vec3 grad = sign(det) * (hx * r1 + hy * r2);
+        if (aa > 0.3) N = normalize(abs(det) * N - grad * 0.00025 * st * aa / max(uTexScale * 0.02, 0.005));
+      }
+    }
+  }
+  if (vKind == 0 || vKind == 4) {
+    decal(uC0, uM0, uD0, 0, P, Ng, col, rough, metal, cover);
+    decal(uC1, uM1, uD1, 1, P, Ng, col, rough, metal, cover);
+    decal(uC2, uM2, uD2, 2, P, Ng, col, rough, metal, cover);
+    decal(uC3, uM3, uD3, 3, P, Ng, col, rough, metal, cover);
+    for (int i = 0; i < 2; i++) {
+      vec4 A = uTipA[i]; vec4 X = uTipX[i];
+      if (A.w < 0.5) continue;
+      if (P.x < X.x || P.x > X.y || P.z < X.z || P.z > X.w) continue;
+      float edge = A.x - A.y;
+      float ay = abs(P.y);
+      if (uTipP[i] == 2) { float t = clamp((P.x - X.x) / (X.y - X.x), 0.0, 1.0); edge = A.x - A.y * (0.55 + 0.45 * abs(t * 2.0 - 1.0)); }
+      float w = fwidth(ay) * 1.5 + 0.002;
+      float a = smoothstep(edge - w, edge + w, ay);
+      if (uTipP[i] == 1) { float band = floor((ay - (A.x - A.y)) / (A.y / 3.0)); a *= mod(band, 2.0) < 0.5 ? 1.0 : 0.0; }
+      col = mix(col, uTipC[i], a); rough = mix(rough, uTipM[i].x, a); metal = mix(metal, uTipM[i].y, a); cover = max(cover, a);
+    }
+    bool inNose = vKind == 4 || (uNose.w > 0.5 && all(greaterThanEqual(P, uNoseMin)) && all(lessThanEqual(P, uNoseMax)));
+    if (uNose.x > 0.5 && inNose) {
+      float xs = uNose.z, xl = xs - uNose.y;
+      float a = step(xl, P.x);
+      if (uNoseP == 1) a *= step(0.5, mod(floor((xs - P.x) / max(uNose.y / 5.0, 0.01)), 2.0));
+      if (uNoseP == 2) a *= step(xl + 0.6 * (abs(P.y) + abs(P.z - uNoseZ)), P.x);
+      col = mix(col, uNoseC, a); rough = mix(rough, uNoseM.x, a); metal = mix(metal, uNoseM.y, a); cover = max(cover, a);
+    }
+    if (uPitot.x > 0.5 && all(greaterThanEqual(P, uPitotMin)) && all(lessThanEqual(P, uPitotMax))) {
+      col = uPitotC; rough = uPitotM.x; metal = uPitotM.y; cover = 1.0;
+    }
+    if (vKind == 0 && uHasLines > 0.5) {
+      float l = texture(uLines, vUv).r;
+      col += vec3(l * uPanel / 255.0) * (1.0 - cover);
+    }
+    float wn = (fbm(P * 1.7) - 0.5) * 0.25 + (fbm(vec3(P.x * 0.6, P.y * 9.0, P.z * 9.0)) - 0.5) * 0.12;
+    col += vec3(wn) * uWeather * (1.0 - cover) * 0.9;
+    rough = clamp(rough + wn * uWeather * 0.8, 0.03, 1.0);
+  }
+  if (vKind == 2) {
+    float s = vUv.x;
+    float a = 0.0;
+    if (uStore == 1) a = smoothstep(0.86, 0.865, s);
+    if (uStore == 2) a = (step(0.62, s) - step(0.66, s)) + (step(0.3, s) - step(0.34, s));
+    col = mix(col, uStoreC, a); rough = mix(rough, uStoreM.x, a); metal = mix(metal, uStoreM.y, a);
+  }
+  vec3 albedo = srgb2lin(clamp(col, 0.0, 1.0));
+  vec3 c = lightIt(albedo, rough, metal, N, V);
+  c = c * 0.9;
+  c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+  outColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+}`;
+
+const canvas = document.getElementById("view");
+const gl = canvas.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true });
+let prog, dprog, curMesh = null, decTex = null, lineTex = null, depthTex = [], noseInfo = null;
+const meshCache = {};
+const cam = { yaw: -0.8, pitch: 0.4, dist: 1.05, target: [0, 0, 0], fov: 0.62 };
+let dirty = true, decalsDirty = true;
+
+function compile(vs, fs) {
+  const p = gl.createProgram();
+  [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(([t, src]) => {
+    const s = gl.createShader(t);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  });
+  gl.bindAttribLocation(p, 0, "aPos");
+  gl.bindAttribLocation(p, 1, "aNrm");
+  gl.bindAttribLocation(p, 2, "aUv");
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+function U(p, n) { return gl.getUniformLocation(p, n); }
+
+function loadMesh(pl) {
+  if (meshCache[pl.id]) return meshCache[pl.id];
+  const ms = pl.mesh;
+  const pos = b64(ms.pos, Int16Array), nrm = b64(ms.nrm, Int8Array), uv = b64(ms.uv, Uint16Array), idx = b64(ms.idx, Uint32Array);
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const buf = (data, loc, size, type, norm) => {
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, type, norm, 0, 0);
+  };
+  buf(pos, 0, 4, gl.SHORT, false);
+  buf(nrm, 1, 4, gl.BYTE, true);
+  buf(uv, 2, 2, gl.UNSIGNED_SHORT, true);
+  const ib = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  const lo = ms.lo, hi = ms.hi;
+  let nx0 = 1e9, nx1 = -1e9;
+  for (let i = 0; i < pos.length; i += 4) {
+    if (pos[i + 3] !== 4) continue;
+    const x = lo[0] + (pos[i] + 32767) / 65534 * (hi[0] - lo[0]);
+    nx0 = Math.min(nx0, x); nx1 = Math.max(nx1, x);
+  }
+  const m = { vao: vao, count: idx.length, lo: lo, hi: hi, nose: nx1 > nx0 ? [nx0, nx1] : null };
+  meshCache[pl.id] = m;
+  return m;
+}
+
+function makeTex(src, w, h) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  if (src) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  if (src) gl.generateMipmap(gl.TEXTURE_2D);
+  return t;
+}
+
+function renderDepths(pl, b, projs) {
+  depthTex.forEach(t => gl.deleteTexture(t));
+  depthTex = [];
+  const mesh = loadMesh(pl);
+  gl.useProgram(dprog);
+  gl.uniform3fv(U(dprog, "uLo"), mesh.lo); gl.uniform3fv(U(dprog, "uHi"), mesh.hi);
+  gl.uniform3fv(U(dprog, "uBLo"), b.lo); gl.uniform3fv(U(dprog, "uBHi"), b.hi);
+  projs.forEach((pr, k) => {
+    const w = Math.min(4096, pr.w), h = Math.min(4096, pr.h);
+    const dt = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, dt);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT32F, w, h, 0, gl.DEPTH_COMPONENT, gl.FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, dt, 0);
+    gl.viewport(0, 0, w, h);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.CULL_FACE);
+    gl.clearDepth(1.0);
+    gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
+    gl.uniform1i(U(dprog, "uProj"), k);
+    gl.bindVertexArray(mesh.vao);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    gl.deleteRenderbuffer(rb);
+    depthTex.push(dt);
+  });
+}
+
+let depthFor = null, lastDec = null;
+function updateDecals() {
+  const pl = PLANES.find(p => p.id === PLANE);
+  const r = buildDecals(pl);
+  if (depthFor !== pl.id) { renderDepths(pl, r.bounds, r.painters.map(p => p.proj)); depthFor = pl.id; }
+  if (decTex) decTex.forEach(t => gl.deleteTexture(t));
+  decTex = [];
+  r.painters.forEach(p => { decTex.push(makeTex(p.c)); decTex.push(makeTex(p.m)); });
+  lastDec = r;
+  decalsDirty = false;
+}
+
+function mat4mul(a, b) { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s; } return o; }
+function perspective(fov, asp, n, f) { const t = 1 / Math.tan(fov / 2); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]); }
+function lookAt(e, c, up) {
+  const z = norm(sub(e, c)), x = norm(cross(up, z)), y = cross(z, x);
+  return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]);
+}
+function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function norm(a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+
+function setUniforms(pl, mesh) {
+  const p = prog;
+  gl.uniform3fv(U(p, "uLo"), mesh.lo); gl.uniform3fv(U(p, "uHi"), mesh.hi);
+  const b = lastDec.bounds;
+  gl.uniform3fv(U(p, "uBLo"), b.lo); gl.uniform3fv(U(p, "uBHi"), b.hi);
+  const names = ["uC0", "uM0", "uD0", "uC1", "uM1", "uD1", "uC2", "uM2", "uD2", "uC3", "uM3", "uD3"];
+  for (let k = 0; k < 4; k++) {
+    [decTex[k * 2], decTex[k * 2 + 1], depthTex[k]].forEach((t, j) => {
+      const unit = k * 3 + j;
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.uniform1i(U(p, names[unit]), unit);
+    });
+  }
+  gl.activeTexture(gl.TEXTURE12);
+  gl.bindTexture(gl.TEXTURE_2D, lineTex[pl.id] || null);
+  gl.uniform1i(U(p, "uLines"), 12);
+  gl.uniform1f(U(p, "uHasLines"), lineTex[pl.id] ? 1 : 0);
+  const base = baseSpec();
+  gl.uniform3fv(U(p, "uBase"), hexRgb(base.hex));
+  gl.uniform1f(U(p, "uBaseR"), base.rough); gl.uniform1f(U(p, "uBaseM"), base.metal);
+  const tex = { none: 0, carbon: 1, scales: 2, splinter: 3, hex: 4, labyrinth: 5 }[S["base.texture"]];
+  gl.uniform1i(U(p, "uTex"), tex);
+  gl.uniform1i(U(p, "uTexLook"), { tone: 0, gloss: 1, both: 2 }[S["base.texture_look"]]);
+  gl.uniform1f(U(p, "uTexScale"), parseFloat(S["base.texture_scale"]));
+  gl.uniform1f(U(p, "uTexStr"), parseFloat(S["base.texture_strength"]) * (tex === 3 ? 0.35 : 1));
+  const fadeHex = S["base.fade_color"] === "custom" ? S["base.fade_custom"] : SW[S["base.fade_color"]];
+  gl.uniform3fv(U(p, "uFadeCol"), hexRgb(fadeHex));
+  gl.uniform1i(U(p, "uFade"), { none: 0, belly: 1, aft: 2, forward: 3, top: 4 }[S["base.fade"]]);
+  gl.uniform1f(U(p, "uFadeStr"), parseFloat(S["base.fade_strength"]));
+  gl.uniform1f(U(p, "uPanel"), { hidden: 0, faint: 2, current: 5, strong: 14, inked: -9 }[S["base.panel_lines"]]);
+  gl.uniform1f(U(p, "uWeather"), parseFloat(S["base.weathering"]));
+  const geo = lastDec.geo;
+  gl.uniform1f(U(p, "uScale"), geo.scale);
+  const tipA = new Float32Array(8), tipX = new Float32Array(8), tipC = new Float32Array(6), tipM = new Float32Array(4), tipP = new Int32Array(2);
+  [["wing", geo.wingTip], ["tail", geo.tailTip]].forEach(([nm, t], i) => {
+    if (!t) return;
+    const on = S["tips." + nm] === "on";
+    const sp = ref(S["tips." + nm + "_color"]);
+    tipA.set([t.tip, t.width * parseFloat(S["tips." + nm + "_width"]), 0, on ? 1 : 0], i * 4);
+    tipX.set([t.x[0], t.x[1], t.z[0], t.z[1]], i * 4);
+    tipC.set(hexRgb(sp.hex), i * 3);
+    tipM.set([sp.rough, sp.metal], i * 2);
+    tipP[i] = { solid: 0, stripes: 1, chevron: 2 }[S["tips." + nm + "_pattern"]];
+  });
+  gl.uniform4fv(U(p, "uTipA"), tipA); gl.uniform4fv(U(p, "uTipX"), tipX); gl.uniform3fv(U(p, "uTipC"), tipC); gl.uniform2fv(U(p, "uTipM"), tipM); gl.uniform1iv(U(p, "uTipP"), tipP);
+  const ns = ref(S["tips.nose_color"]);
+  const acc = pl.meta.accents || [];
+  const nb = acc.find(a => /nose/.test(a.what || ""));
+  const pb = acc.find(a => /pitot/.test(a.what || ""));
+  let nx = mesh.nose;
+  if (!nx && nb) nx = [nb.min[0], Math.min(nb.max[0], pb ? pb.min[0] : nb.max[0])];
+  const len = nx ? (nx[1] - nx[0]) * parseFloat(S["tips.nose_width"]) : 0;
+  gl.uniform4f(U(p, "uNose"), S["tips.nose"] === "on" ? 1 : 0, len, nx ? nx[1] + 0.01 : 0, nb && !mesh.nose ? 1 : 0);
+  gl.uniform1i(U(p, "uNoseP"), { solid: 0, stripes: 1, chevron: 2 }[S["tips.nose_pattern"]]);
+  gl.uniform1f(U(p, "uNoseZ"), nb ? (nb.min[2] + nb.max[2]) / 2 : 0);
+  gl.uniform3fv(U(p, "uNoseC"), hexRgb(ns.hex)); gl.uniform2f(U(p, "uNoseM"), ns.rough, ns.metal);
+  gl.uniform3fv(U(p, "uNoseMin"), nb ? nb.min : [0, 0, 0]); gl.uniform3fv(U(p, "uNoseMax"), nb ? nb.max : [0, 0, 0]);
+  const ps = ref(S["tips.pitot_color"]);
+  gl.uniform4f(U(p, "uPitot"), S["tips.pitot"] === "on" && pb ? 1 : 0, 0, 0, 0);
+  gl.uniform3fv(U(p, "uPitotC"), hexRgb(ps.hex)); gl.uniform2f(U(p, "uPitotM"), ps.rough, ps.metal);
+  gl.uniform3fv(U(p, "uPitotMin"), pb ? pb.min : [0, 0, 0]); gl.uniform3fv(U(p, "uPitotMax"), pb ? pb.max : [0, 0, 0]);
+  const ss = ref(S["stores.color"]);
+  gl.uniform1i(U(p, "uStore"), { plain: 0, noses: 1, bands: 2 }[S["stores.style"]]);
+  gl.uniform3fv(U(p, "uStoreC"), hexRgb(ss.hex)); gl.uniform2f(U(p, "uStoreM"), ss.rough, ss.metal);
+}
+
+let frames = 0;
+function draw() {
+  if (!PLANE) return;
+  const pl = PLANES.find(p => p.id === PLANE);
+  if (decalsDirty) updateDecals();
+  const mesh = loadMesh(pl);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h);
+  gl.clearColor(0.46, 0.47, 0.49, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.disable(gl.CULL_FACE);
+  gl.useProgram(prog);
+  const L = mesh.hi[0] - mesh.lo[0];
+  const center = [(mesh.lo[0] + mesh.hi[0]) / 2 + cam.target[0], (mesh.lo[1] + mesh.hi[1]) / 2 + cam.target[1], (mesh.lo[2] + mesh.hi[2]) / 2 + cam.target[2]];
+  const d = L * 1.25 * cam.dist;
+  const eye = [center[0] + d * Math.cos(cam.pitch) * Math.cos(cam.yaw), center[1] + d * Math.cos(cam.pitch) * Math.sin(cam.yaw), center[2] + d * Math.sin(cam.pitch)];
+  const up = Math.abs(Math.cos(cam.pitch)) < 0.05 ? [1, 0, 0] : [0, 0, 1];
+  const vp = mat4mul(perspective(cam.fov, w / h, d * 0.05, d * 4), lookAt(eye, center, up));
+  gl.uniformMatrix4fv(U(prog, "uVP"), false, vp);
+  gl.uniform3fv(U(prog, "uCam"), eye);
+  setUniforms(pl, mesh);
+  gl.bindVertexArray(mesh.vao);
+  gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+  gl.bindVertexArray(null);
+  frames++;
+  dirty = false;
+}
+let raf = 0;
+function invalidate(decals) {
+  if (decals) decalsDirty = true;
+  dirty = true;
+  if (!raf) raf = requestAnimationFrame(() => { raf = 0; try { draw(); } catch (e) { showErr(e); } });
+}
+function showErr(e) { document.getElementById("msg").textContent = "Error: " + (e && e.message ? e.message : e); console.error(e); }
+
+const VIEWS = {
+  "3/4 front": [-0.8, 0.4, 1.05], "3/4 rear": [-2.4, 0.38, 1.05], "Top": [-Math.PI / 2 + 0.0001, Math.PI / 2 - 0.001, 1.45], "Bottom": [-Math.PI / 2 + 0.0001, -Math.PI / 2 + 0.001, 1.45],
+  "Left": [-Math.PI / 2, 0.02, 1.15], "Right": [Math.PI / 2, 0.02, 1.15], "Front": [0.0001, 0.08, 0.9], "Chase": [Math.PI, 0.24, 0.85]
+};
+function setView(name) {
+  const v = VIEWS[name];
+  if (!v) return;
+  cam.yaw = v[0]; cam.pitch = v[1]; cam.dist = v[2]; cam.target = [0, 0, 0];
+  if (name === "Fin" || name === "Pilot") {}
+  invalidate(false);
+}
+function closeView(name) {
+  const pl = PLANES.find(p => p.id === PLANE);
+  const mesh = loadMesh(pl);
+  const c = [(mesh.lo[0] + mesh.hi[0]) / 2, (mesh.lo[1] + mesh.hi[1]) / 2, (mesh.lo[2] + mesh.hi[2]) / 2];
+  const m = pl.meta;
+  let t = null;
+  if (name === "Fin" && m.fin_badge) t = [m.fin_badge.center[0], -(m.fin_badge.y || 0), m.fin_badge.center[1]];
+  if (name === "Pilot" && m.lettering) t = [m.lettering.center[0] - 0.5, 0, m.lettering.center[1]];
+  if (name === "Wing") t = [pl.meta.outline.wing.st[0][1] - 1, (pl.meta.outline.wing.tip + pl.meta.dragon.bands[1][0]) / 2, 0.5];
+  if (!t) return;
+  cam.target = [t[0] - c[0], t[1] - c[1], t[2] - c[2]];
+  cam.yaw = name === "Wing" ? -1.9 : -Math.PI / 2 + 0.25; cam.pitch = name === "Wing" ? 0.85 : 0.12; cam.dist = 0.32;
+  invalidate(false);
+}
+function setPlane(id) {
+  PLANE = id;
+  document.querySelectorAll("#hud button").forEach(b => b.classList.toggle("on", b.dataset.id === id));
+  depthFor = null;
+  invalidate(true);
+}
+
+function initView() {
+  const hud = document.getElementById("hud");
+  PLANES.forEach(pl => {
+    const b = document.createElement("button");
+    b.textContent = pl.name; b.dataset.id = pl.id; b.id = "plane-" + pl.id;
+    b.onclick = () => setPlane(pl.id);
+    hud.appendChild(b);
+  });
+  const vs = document.getElementById("views");
+  Object.keys(VIEWS).concat(["Fin", "Pilot", "Wing"]).forEach(n => {
+    const b = document.createElement("button");
+    b.textContent = n; b.id = "view-" + n.replace(/[^A-Za-z0-9]/g, "");
+    b.onclick = () => (VIEWS[n] ? setView(n) : closeView(n));
+    vs.appendChild(b);
+  });
+  let drag = null;
+  canvas.addEventListener("pointerdown", e => { drag = [e.clientX, e.clientY, e.button]; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointerup", () => { drag = null; });
+  canvas.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dx = e.clientX - drag[0], dy = e.clientY - drag[1];
+    drag[0] = e.clientX; drag[1] = e.clientY;
+    cam.yaw -= dx * 0.006;
+    cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch + dy * 0.006));
+    invalidate(false);
+  });
+  canvas.addEventListener("wheel", e => { e.preventDefault(); cam.dist = Math.max(0.12, Math.min(3, cam.dist * Math.exp(e.deltaY * 0.001))); invalidate(false); }, { passive: false });
+  canvas.addEventListener("dblclick", () => setView("3/4 front"));
+  window.addEventListener("resize", () => invalidate(false));
+}
+
+function initLines() {
+  lineTex = {};
+  let pending = 0;
+  PLANES.forEach(pl => {
+    if (!pl.lines) return;
+    pending++;
+    const img = new Image();
+    img.onload = () => { lineTex[pl.id] = makeTex(img); pending--; invalidate(false); if (!pending) window.picker.linesReady = true; };
+    img.src = pl.lines;
+  });
+  if (!pending) window.picker.linesReady = true;
+}
+
+document.getElementById("copy").onclick = () => {
+  const txt = JSON.stringify(toJSON(), null, 1);
+  const ta = document.getElementById("json");
+  ta.value = txt;
+  const done = ok => { document.getElementById("status").textContent = ok ? "Copied to the clipboard. Paste it as your answer on the ticket." : "Select all in the box below and copy it (Ctrl+A, Ctrl+C)."; };
+  const fallback = () => { ta.focus(); ta.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; } done(ok); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => done(true), fallback);
+  else fallback();
+};
+document.getElementById("load").onclick = () => {
+  try { fromJSON(JSON.parse(document.getElementById("json").value)); document.getElementById("status").textContent = "Restored."; }
+  catch (e) { document.getElementById("status").textContent = "Could not restore: " + e.message; }
+};
+
+window.picker = { S: S, toJSON: toJSON, fromJSON: fromJSON, setPlane: setPlane, setView: setView, closeView: closeView, applyPreset: applyPreset, frames: () => frames, set: (k, v) => { S[k] = v; presetName = "custom"; syncUI(); invalidate(true); }, linesReady: false, ready: false };
+
+buildUI();
+syncUI();
+if (!PLANES.length || !ART) {
+  document.getElementById("msg").textContent = "This is the picker template without meshes. Build the full picker with: python warthunder/picker.py";
+} else if (!gl) {
+  document.getElementById("msg").textContent = "This browser has no WebGL2; open the file in Chrome or Edge.";
+} else {
+  try {
+    loadArt();
+    prog = compile(VS, FS);
+    dprog = compile(DVS, DFS);
+    initView();
+    initLines();
+    setPlane(PLANE);
+    window.picker.ready = true;
+  } catch (e) { showErr(e); }
+}
+</script>
+</body>
+</html>

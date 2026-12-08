@@ -5,7 +5,8 @@ skin texture, runs one command, looks at the PNGs and repeats. Proven on the MiG
 
 Making or changing the 0OPS squadron skin (the Dragon Crew skin, `0OPS-Dragon-Crew-<jet>`) on any plane:
 start with `liveries/dragon-crew/MODEL.md`, then "Dragon Crew skin (0OPS livery)" and "Apply to a new jet"
-below.
+below. The second skin, Devil Company (`O0PS-Devil-Company-<jet>`), is designed in the picker ("Design
+picker" below) and locked in `liveries/dragon-crew/devil-company.json`.
 
 This folder is unrelated to the doc skill in the rest of the repo. Only the scripts and this README are
 committed. `models/`, `templates/`, `out/` and `tools/` hold Gaijin assets, a downloaded tool or build
@@ -17,7 +18,8 @@ output and are in `.gitignore`.
 | `uvgrid.py` | Writes a numbered, colored UV test grid to use as a skin texture |
 | `livery.py` | Generates the Dragon Crew skin (or another livery model) for one jet (see below) |
 | `fit.py` | Prints a jet's flat spine width and wing leading edge and draws the dragon on its top view, to place it fast |
-| `liveries/dragon-crew/` | The Dragon Crew skin model: `MODEL.md` (design rules, method, gotchas), `style.json`, `insignia.svg`, `dragon.svg`, `kill.svg` |
+| `picker.py`, `picker.html` | Builds the design picker: one offline HTML file with a 3D preview of all four planes (see "Design picker") |
+| `liveries/dragon-crew/` | The Dragon Crew skin model: `MODEL.md` (design rules, method, gotchas), `style.json`, `insignia.svg`, `dragon.svg`, `kill.svg`, and the locked Devil Company design `devil-company.json` with its art `devil.svg` |
 | `jets/<jet>.json` | Per-jet placement for the livery |
 | `tools/wt-unpack/bin/` | The extractor, installed by cargo (not committed) |
 | `models/<model>/` | Extracted glTF with UVs and the game's own textures as PNG (not committed) |
@@ -131,6 +133,34 @@ Dagor-Asset-Explorer, grp-blender-toolkit) were not tried.
 - Normal (`<prefix>_n.tga`): Dagor's packed layout. R is smoothness, G is the normal's Y (DirectX, green
   down), B is metalness, A is the normal's X. render.py turns it into a normal map and a roughness/metal
   map. A flat one is R 0, G 128, B 0, A 128.
+
+## Design picker
+
+`picker.html` is the template of an offline design picker for the skin model: one HTML file with every
+design choice, a notes box per group, and a 3D view you can orbit of the MiG-21 Bison, F-5E FCU, Su-30MKK
+and Gripen C. The template has no game meshes and is committed; `picker.py` puts the meshes (decimated),
+the panel lines, the fit data from `fit.py` and the model's SVG art into one file:
+
+```sh
+python warthunder/picker.py
+```
+
+It writes `warthunder/out/picker/dragon-crew-picker.html` (about 11 MB; `--out <file>` to write elsewhere,
+`--planes <id> ...` for fewer planes). It needs `models/` for the four planes (see "Extract the Bison
+mesh" and "Another jet"). The file opens by double click: no server, no network.
+
+The design workflow:
+
+1. Build the picker and open it. To start from the locked design, paste
+   `liveries/dragon-crew/devil-company.json` into the box at the bottom and press Load.
+2. Choose, then press Copy selections. The JSON holds every selection, every note and a version number;
+   pasting it back with Load restores the same view.
+3. Save the JSON as `liveries/dragon-crew/devil-company.json` (or a new file for a new design) and record
+   the change and its date in `MODEL.md`.
+
+The current template is the operator's version 3 picker: building it reproduces the picker the operator
+locked the Devil Company design in byte for byte. Check that after changing `picker.py` or `fit.py`.
+livery.py does not read the picker JSON yet.
 
 ## Dragon Crew skin (0OPS livery)
 

@@ -25,6 +25,12 @@ python warthunder/livery.py <jet>
 python warthunder/livery.py <jet> --install
 ```
 
+Devil Company skin (`O0PS-Devil-Company-<jet>`, the second skin): the design is locked in
+`warthunder/liveries/dragon-crew/devil-company.json` (picker JSON, 2026-12-08) and written out in MODEL.md
+"Devil Company skin". Hold every choice in it. To view or change a design: `python warthunder/picker.py`,
+open `warthunder/out/picker/dragon-crew-picker.html`, paste the JSON and press Load, change, Copy
+selections, save the JSON back in `warthunder/liveries/dragon-crew/` (README "Design picker").
+
 Rules that always apply: all per-plane work goes in `warthunder/jets/<jet>.json` only; shared art and
 style changes go in `warthunder/liveries/dragon-crew/`; never hand-paint a texture; Blender with `-b`
 only; never launch the game; never write in the War Thunder folder except `UserSkins`, and never touch
