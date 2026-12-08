@@ -234,6 +234,7 @@ def plane_data(spec):
         "kill_marks": cfg.get("kill_marks"),
         "wingtips": cfg.get("wingtips") or auto_tips(ol),
         "accents": [a for a in cfg.get("accents", []) if not a.get("whole")],
+        "nozzle": next((k for k in cfg.get("keep", []) if "nozzle" in k.get("what", "")), None),
         "dragon": {"center": em["center"], "length": em["length"], "bands": em.get("bands", ol["bands"])},
     }
     return {"id": spec["id"], "name": spec["name"], "mesh": mesh, "lines": line_map(cfg), "meta": meta}

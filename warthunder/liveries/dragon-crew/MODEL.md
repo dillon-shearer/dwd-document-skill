@@ -36,8 +36,8 @@ To see it: build the picker (`python warthunder/picker.py`, see `warthunder/READ
 open it, paste `devil-company.json` into the box at the bottom and press Load. To change it: change it in
 the picker, Copy selections, and save the JSON over `devil-company.json` with the date in the commit.
 
-livery.py does not build this design yet; building it is a separate step the operator starts, plane by
-plane.
+`warthunder/design.py` builds it, plane by plane, from the JSON itself (see "Building the Devil Company
+skin" below). The Gripen C was the first (2026-12-08).
 
 ### Devil Company settings at a glance (2026-12-08)
 
@@ -55,12 +55,13 @@ plane.
 | Leading edges | A red labyrinth (Greek key) stripe along each wing leading edge, top and bottom |
 | Fin | The devil capering with a raised trident, solid red on a black field, in a shield with a labyrinth border on the sides and base and no top band, red frame outline 2.5. Size 1.55, fitted inside each fin's outline. No slashed zero in the badge, no fin tip, no fin band, no tail number |
 | By the pilot | "0OPS" with a slashed zero over "DEVIL COMPANY", Castellar, red satin, size 1.2, under the canopy, both sides, with 5 red trident kill marks above |
-| Motto | "THE SWORD, OUR ORATOR" (the Marlowe motto) split over the wing backs: "THE SWORD," on the left wing, "OUR ORATOR" on the right, in red, size 1.15, cut out of the feathers where they cross, reading from the chase camera |
+| Motto | "THE SWORD, OUR ORATOR" (the Marlowe motto) split over the wing backs: "THE SWORD," on the left wing, "OUR ORATOR" on the right, in red, size 1.15, cut out of the feathers where they cross with a black halo round each letter so no feather line touches a letter (2026-12-08, the operator read "CUR ORATOR" without it), reading from the chase camera |
 | Nose | Nose cone red, whole cone, solid; pitot red |
+| Exhaust nozzle | Red (main), the nozzle petals in the jet file's `keep` box named "nozzle" (`tips.nozzle` on, 2026-12-08, operator request) |
 | Tips | No wingtip and no tailplane tip bands |
 | Stencils | Full set (no step, rescue, danger, fuel, jet intake) in light grey |
 | Stores | Black with red noses |
-| Not painted | Canopy glass, tyres and wheels, nozzle petals, as on the Dragon Crew skin |
+| Not painted | Canopy glass, tyres and wheels |
 | Nothing else | No cheat line, no anti-glare panel, no intake markings, no fuselage side art |
 
 ### Devil Company design rules (2026-12-08)
@@ -82,6 +83,84 @@ dragon versions (v1 to v3, the detailed, line-art and wings-only dragons); the p
 over the whole top (pass 1 to 4), its framed spine panels, its Greek-key leading edges and its sword
 down the spine; the v4 changes to the sketch wings (sword, black motto band, double-line edges); the
 splinter texture and the anti-glare patch; the slashed-zero shield on the fin; white trim.
+
+### Building the Devil Company skin
+
+The operator's rule (2026-12-08): the design is shared and the same on every plane; a plane adds only its
+`warthunder/jets/<jet>.json`. Every fix a plane needs goes into the shared builder `warthunder/design.py`
+or this file, never into one plane's copy, so the next plane gets it for free.
+
+How it works: `design.py` does not redraw the design. It opens the picker itself (`picker.html` with this
+plane's mesh data from `picker.py`) in headless Chrome, loads the locked JSON, and has the picker draw its
+four paint layers (top, bottom, left, right: color plus smoothness and metalness, the same layers the
+picker's 3D view projects) at one canvas pixel per texture texel. It then projects those layers onto every
+texel of the game texture the way the picker's shader does (facing test per layer, topmost surface only),
+adds the nose cone, pitot, kept parts, panel lines and light weathering, and writes the color TGA and a
+normal TGA whose smoothness and metalness come from the design. So the skin is exactly what the picker
+shows for that JSON, and a change in the picker is a change in every plane's skin.
+
+One command builds the skin, renders it and writes the contact sheet (README "Devil Company skin"):
+
+```sh
+python warthunder/design.py <jet>
+python warthunder/design.py <jet> --no-render --install
+```
+
+Per plane, in `jets/<jet>.json`:
+
+| Key | What |
+|---|---|
+| `design` | `devil-company` (the JSON in this folder) |
+| `model`, `prefix`, `normal`, `size` | As for the Dragon Crew skin. `size` [4096, 4096] when the template is small |
+| `fin_badge` | `center`, `height` (0.5 m on a fighter). The picker's "fitted" position then finds the box inside the fin outline itself |
+| `lettering`, `kill_marks` | `center` and `start` under the canopy: use `fit.side_spot` as `picker.py` does (target: canopy rear + 0.9 m, sill - 0.25 m), kill marks at +0.3 m X, +0.18 m Z from the lettering |
+| `accents` | One box named `nose cone` (the whole radome, from its seam) and one named `pitot` (the boom) |
+| `keep` | Tyres and nozzle petals only, as boxes that hold those parts whole. The box whose `what` holds "nozzle" is painted red by `tips.nozzle`; the picker reads it too |
+| `parts` | Every store, pylon, launcher, pod and inner-structure texture, as `{name, model}`. A part on another model is a store and gets the red nose (front 14% of the store model); `"store": true` makes a part on the jet's own model a store (a pod), `"store": false` keeps a rack plain |
+
+Gripen C (South Africa) values (2026-12-08): model `saab_jas39c` in `aircrafts/air.grp`, template 64x64 so
+`size` [4096, 4096]; texel 3.3 mm, picker layers at 303 px/m. Fin badge [-3.95, 1.75] height 0.5;
+lettering [5.289, -0.118], kill marks [5.589, 0.062] (from `side_spot`); nose cone from the radome seam X
+6.58 (found from the stock texture: the radome is a lighter grey from 6.57 forward), pitot boom X 8.2 to
+9.26 at Z -0.45. Wing root 1.116 m, tip 4.316 m; canards from 1.116 to 2.296 m. Tyres: main X 0.75 to 1.42,
+nose X 3.55 to 3.93; nozzle X -5.9 to -5.0. Canards: the JSON puts the seraph wings on them
+(`coverage.canards` on); tips are off, so canards need no tip setting. Stores: 23 extracted models (all
+in `aces.grp` except `alkan_tsc` and `us_bru61`, in `aircrafts/air.grp`).
+
+Devil Company gotchas:
+
+- Weathering: the Dragon Crew weathering (the game texture's high-pass) carries the stock tail number,
+  roundels and stencils through as dark ghosts on a camouflaged texture (the Gripen's "208" on the fin).
+  `design.py` masks every strong edge of the stock texture and keeps only fine grime.
+- Mirrored UVs under side markings: texels both sides share would get paint from both sides. `design.py`
+  leaves up to 2% of the side-marking texels plain (the Gripen's NO STEP stencil loses 125 texels on the
+  intake lip) and stops if more are shared: then the marking is on mirrored UVs and must move.
+- Nose cone box: the picker's preview box for a new plane is a guess. Find the radome seam on the stock
+  texture and box the whole cone from there; box the pitot boom on its real height.
+- Wingtip rails that are part of the wing mesh (Gripen) take no paint: tips are off and the seraph wings are
+  clipped to the wing outline, so they stay base black like the pylons.
+- Ghost underside: `fill.edge` is the main red, so the ghost feathers underneath keep thin red outlines, as
+  the picker draws them.
+- Guided bombs have the seeker on its own texture (`us_gbu_gsn`, `us_gbu_49_gsn`): the seeker part takes the
+  red nose and the body texture behind it stays plain. Expected.
+- The studio render shows metallic black as grey where it is seen at a grazing angle (front view). That is
+  the render light; gloss and metal are checked in game.
+
+### Devil Company review checklist
+
+Render with `design.py <jet>` and check every view of the contact sheet:
+
+- top: seraph feathers fill each wing (and canards) root to tip inside the outline, red outlines on black;
+  the red labyrinth stripe on every wing leading edge; "THE SWORD," on the left wing back and "OUR ORATOR"
+  on the right, readable from behind, cut out of the feathers; the fuselage plain metallic black; nose cone
+  and pitot red; no wingtip bands;
+- left and right: "0OPS" over "DEVIL COMPANY" in red with 5 red tridents above, reading the right way on
+  both sides; small grey stencils; no other markings, no stock numbers or roundels showing through;
+- fin: the red devil with raised trident in the open-top labyrinth shield, inside the fin outline, the same
+  on both sides; no fin tip, band or number;
+- bottom: the ghost feathers on the wing undersides; nose cone and pitot red; no wingtip bands;
+- everywhere: one black, stores black with red noses, pylons and launchers plain black, canopy glass, tyres
+  unpainted; the exhaust nozzle red all round.
 
 ## Settings at a glance
 

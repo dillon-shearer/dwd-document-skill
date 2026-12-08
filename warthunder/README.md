@@ -18,6 +18,7 @@ output and are in `.gitignore`.
 | `uvgrid.py` | Writes a numbered, colored UV test grid to use as a skin texture |
 | `livery.py` | Generates the Dragon Crew skin (or another livery model) for one jet (see below) |
 | `fit.py` | Prints a jet's flat spine width and wing leading edge and draws the dragon on its top view, to place it fast |
+| `design.py` | Builds a picker design (the Devil Company skin) for one jet, renders it and writes the contact sheet (see "Devil Company skin") |
 | `picker.py`, `picker.html` | Builds the design picker: one offline HTML file with a 3D preview of all four planes (see "Design picker") |
 | `liveries/dragon-crew/` | The Dragon Crew skin model: `MODEL.md` (design rules, method, gotchas), `style.json`, `insignia.svg`, `dragon.svg`, `kill.svg`, and the locked Devil Company design `devil-company.json` with its art `devil.svg` |
 | `jets/<jet>.json` | Per-jet placement for the livery |
@@ -159,8 +160,64 @@ The design workflow:
    the change and its date in `MODEL.md`.
 
 The current template is the operator's version 3 picker: building it reproduces the picker the operator
-locked the Devil Company design in byte for byte. Check that after changing `picker.py` or `fit.py`.
-livery.py does not read the picker JSON yet.
+locked the Devil Company design in, plus two changes for every plane made on the Gripen (2026-12-08): the
+wing motto is cut with a black halo round each letter, and a new "Exhaust nozzle" selection (Wing tips &
+trim) paints the nozzle petals; the locked JSON has it on in main red.
+A plane with a jet file takes its placements from it, so adding `jets/<jet>.json` changes that plane in
+the built picker (the Gripen's nose cone box, 2026-12-08). livery.py does not read the picker JSON;
+`design.py` does (next section).
+
+## Devil Company skin (design.py)
+
+`design.py` builds a picker design, by default the locked `liveries/dragon-crew/devil-company.json`, for
+one jet, renders it and writes the contact sheet, in one command:
+
+```sh
+python warthunder/design.py <jet>
+```
+
+It reads `jets/<jet>.json` (key `design` names the JSON), builds `out/skins/O0PS-Devil-Company-<jet>/`
+(the name comes from the JSON's `scope.name`), renders it with Blender (`-b -t 4`, `--sheet`) to
+`out/renders/<jet>/` and writes `contact_sheet.png` there. About 2 minutes to build plus 2 to render.
+The same inputs give the same file hashes.
+
+| Option | Meaning |
+|---|---|
+| `--design` | Another picker JSON: a name in `liveries/dragon-crew/` or a path |
+| `--no-render` | Build the skin only |
+| `--install` | Also copy the skin to `UserSkins\<name>` (as livery.py; `template_*` names are refused) |
+| `--out`, `--renders` | Other parent folders for the skin and the renders |
+
+How: it packs this plane for the picker (`picker.py`), opens `picker.html` in headless Chrome (Chrome or
+Edge, `--headless=new`, a throwaway profile, no window), loads the JSON and has the picker draw its four
+paint layers at one pixel per texture texel. The layers and `export.json` are kept in
+`out/design/<jet>/` to look at. The layers are projected onto the game texture texel by texel as the
+picker's shader does; the normal TGA carries the design's smoothness and metalness; every part in
+`parts` gets its own color and normal TGA. It needs Python with numpy, scipy, Pillow, pyfqmr and
+`websocket-client`. Selections it does not build yet (a base texture, fades, tips) stop it with a message.
+
+The per-plane keys, the Gripen values, the gotchas and the review checklist are in `MODEL.md` "Building the
+Devil Company skin". Every fix goes into `design.py` or `MODEL.md`, never into one plane's file, so all
+planes share it.
+
+### Gripen C (South Africa)
+
+The first Devil Company build, `jets/saab_jas39c_south_africa.json` (template
+`template_saab_jas39c_south_africa`, 64x64, normal `saab_jas39c_n`; model `saab_jas39c` in
+`aircrafts/air.grp`). Rounds in `out/rounds_saab_jas39c_south_africa/<n>/note.txt`.
+
+```sh
+mkdir -p warthunder/templates/saab_jas39c_south_africa
+cp "C:/Program Files (x86)/Steam/steamapps/common/War Thunder/UserSkins/template_saab_jas39c_south_africa/"* warthunder/templates/saab_jas39c_south_africa/
+WT="C:/Program Files (x86)/Steam/steamapps/common/War Thunder"
+warthunder/tools/wt-unpack/bin/wt-unpack.exe model "$WT/content/base/res/aircrafts/air.grp" saab_jas39c --game "$WT" -o warthunder/models/saab_jas39c
+python warthunder/design.py saab_jas39c_south_africa
+python warthunder/design.py saab_jas39c_south_africa --no-render --install
+```
+
+Extract each store model named under `parts` in the jet file the same way from `aces.grp` (`alkan_tsc` and
+`us_bru61` are in `aircrafts/air.grp`). The stores come from `gamedata/flightmodels/<jet>.blk` (see
+"Stores"); containers name further weapon blks, follow those too.
 
 ## Dragon Crew skin (0OPS livery)
 
