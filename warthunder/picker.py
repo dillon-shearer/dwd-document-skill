@@ -200,6 +200,27 @@ def line_map(cfg, size=1024):
     return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
 
 
+def wing_gaps(cfg, ol):
+    w = ol["wing"]
+    st = sorted(w["st"])
+    ys, te = [r[0] for r in st], [r[2] for r in st]
+    root, tip = w["root"], w["tip"]
+    ends = []
+    for tex, _, p, _, _, idx in gltf_prims(HERE / "models" / cfg["model"] / f"{cfg['model']}.gltf"):
+        if tex != f"{cfg['prefix'].lower()}_c" or not len(idx):
+            continue
+        q = p[idx]
+        if q[:, 1].min() * q[:, 1].max() < 0:
+            continue
+        ay = np.abs(q[:, 1])
+        if ay.min() < root - 0.05 or ay.max() > tip + 0.05 or np.ptp(ay) < 0.3 or np.ptp(q[:, 0]) > 1.2:
+            continue
+        if abs(q[:, 0].min() - float(np.interp((ay.min() + ay.max()) / 2, ys, te))) > 0.25:
+            continue
+        ends += [round(float(ay.min()), 3), round(float(ay.max()), 3)]
+    return sorted(set(ends))
+
+
 def plane_data(spec):
     jet_file = HERE / "jets" / f"{spec['id']}.json"
     if jet_file.exists():
@@ -234,6 +255,7 @@ def plane_data(spec):
         "kill_marks": cfg.get("kill_marks"),
         "wingtips": cfg.get("wingtips") or auto_tips(ol),
         "accents": [a for a in cfg.get("accents", []) if not a.get("whole")],
+        "wing_gaps": wing_gaps(cfg, ol),
         "nozzle": next((k for k in cfg.get("keep", []) if "nozzle" in k.get("what", "")), None),
         "dragon": {"center": em["center"], "length": em["length"], "bands": em.get("bands", ol["bands"])},
     }

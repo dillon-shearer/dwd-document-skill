@@ -37,14 +37,14 @@ open it, paste `devil-company.json` into the box at the bottom and press Load. T
 the picker, Copy selections, and save the JSON over `devil-company.json` with the date in the commit.
 
 `warthunder/design.py` builds it, plane by plane, from the JSON itself (see "Building the Devil Company
-skin" below). The Gripen C was the first (2026-12-08).
+skin" below). Built so far: the Gripen C (the first) and the MiG-21 Bison (2026-12-08).
 
 ### Devil Company settings at a glance (2026-12-08)
 
 | Item | Setting |
 |---|---|
 | Skin name | `O0PS-Devil-Company-<jet>` (`scope.name`), kept as a second skin; the Dragon Crew skin stays (`scope.mode` second) |
-| Planes | All four with a `UserSkins/template_*` folder: MiG-21 Bison, F-5E FCU, Su-30MKK, Gripen C; the Gripen first |
+| Planes | All four with a `UserSkins/template_*` folder: MiG-21 Bison, F-5E FCU, Su-30MKK, Gripen C; the Gripen first. Built: Gripen C, MiG-21 Bison |
 | Base | Jet black `#050506`, metallic finish (roughness 0.3, metalness 1). No texture, no fade, no second shade |
 | Panel lines, wear | The game's panel lines lightened a little (+5, as today); weathering 0.12 |
 | Main color | Devil Company red `#9e1b22`, satin |
@@ -55,7 +55,7 @@ skin" below). The Gripen C was the first (2026-12-08).
 | Leading edges | A red labyrinth (Greek key) stripe along each wing leading edge, top and bottom |
 | Fin | The devil capering with a raised trident, solid red on a black field, in a shield with a labyrinth border on the sides and base and no top band, red frame outline 2.5. Size 1.55, fitted inside each fin's outline. No slashed zero in the badge, no fin tip, no fin band, no tail number |
 | By the pilot | "0OPS" with a slashed zero over "DEVIL COMPANY", Castellar, red satin, size 1.2, under the canopy, both sides, with 5 red trident kill marks above |
-| Motto | "THE SWORD, OUR ORATOR" (the Marlowe motto) split over the wing backs: "THE SWORD," on the left wing, "OUR ORATOR" on the right, in red, size 1.15, cut out of the feathers where they cross with a black halo round each letter so no feather line touches a letter (2026-12-08, the operator read "CUR ORATOR" without it), reading from the chase camera |
+| Motto | "THE SWORD, OUR ORATOR" (the Marlowe motto) split over the wing backs: "THE SWORD," on the left wing, "OUR ORATOR" on the right, in red, size 1.15, cut out of the feathers where they cross with a black halo round each letter so no feather line touches a letter (2026-12-08, the operator read "CUR ORATOR" without it), and kept off the control-surface gaps (it slides, then shrinks if it must; see the gotchas), reading from the chase camera |
 | Nose | Nose cone red, whole cone, solid; pitot red |
 | Exhaust nozzle | Red (main), the nozzle petals in the jet file's `keep` box named "nozzle" (`tips.nozzle` on, 2026-12-08, operator request) |
 | Tips | No wingtip and no tailplane tip bands |
@@ -114,7 +114,7 @@ Per plane, in `jets/<jet>.json`:
 | `model`, `prefix`, `normal`, `size` | As for the Dragon Crew skin. `size` [4096, 4096] when the template is small |
 | `fin_badge` | `center`, `height` (0.5 m on a fighter). The picker's "fitted" position then finds the box inside the fin outline itself |
 | `lettering`, `kill_marks` | `center` and `start` under the canopy: use `fit.side_spot` as `picker.py` does (target: canopy rear + 0.9 m, sill - 0.25 m), kill marks at +0.3 m X, +0.18 m Z from the lettering |
-| `accents` | One box named `nose cone` (the whole radome, from its seam) and one named `pitot` (the boom) |
+| `accents` | One box named `nose cone` (the whole radome, from its seam) and one named `pitot` (the boom). With `whole` true (Bison) only parts that sit fully inside the box are painted, as in livery.py |
 | `keep` | Tyres and nozzle petals only, as boxes that hold those parts whole. The box whose `what` holds "nozzle" is painted red by `tips.nozzle`; the picker reads it too |
 | `parts` | Every store, pylon, launcher, pod and inner-structure texture, as `{name, model}`. A part on another model is a store and gets the red nose (front 14% of the store model); `"store": true` makes a part on the jet's own model a store (a pod), `"store": false` keeps a rack plain |
 
@@ -127,7 +127,29 @@ nose X 3.55 to 3.93; nozzle X -5.9 to -5.0. Canards: the JSON puts the seraph wi
 (`coverage.canards` on); tips are off, so canards need no tip setting. Stores: 23 extracted models (all
 in `aces.grp` except `alkan_tsc` and `us_bru61`, in `aircrafts/air.grp`).
 
+MiG-21 Bison values (2026-12-08): the jet file is shared with the Dragon Crew skin and only gained
+`"design": "devil-company"`; every Dragon Crew key stays as it is and design.py reads the ones it needs.
+Model `mig_21_bison` in `aircrafts/ussr_mig_21.grp`, template 4096; texel 3.2 mm, picker layers at 308 px/m.
+Fin badge [-4.80, 1.65] height 0.5; lettering [3.6, 0.2] and kill marks [3.9, 0.38] (the Dragon Crew
+spots, set in the jet file, so `side_spot` is not used; no texel there is mirrored); nose cone the intake
+shock cone (`whole` box X 6.2 to 7.8), pitot boom X 6.95 to 8.6 at Z 0.3 to 0.45; nozzle petals X -5.1 to
+-4.7. Wing root 0.573 m, tip 3.573 m. Tailplanes (root 0.573, tip 1.973 m), no canards: the JSON names
+wings and canards only and tips are off, so the tailplanes stay plain metallic black with no tip bands.
+Parts: the Dragon Crew list; plain names are on the jet's own model, so pylons, launchers, the gun pods
+and the ASO-2I dispensers stay plain and the 5 store models (all in `aces.grp`) get red noses.
+
 Devil Company gotchas:
+
+- Control-surface gaps under the motto (2026-12-08, the operator read "CRATOR" on the Bison): a letter
+  stroke on the chordwise gap between two flaps, ailerons or elevons vanishes. `picker.py` finds those gaps
+  from the mesh (`wing_gaps`: the span ends of each wing part at the trailing edge) and the picker slides
+  each motto half until every letter is 2 cm clear of every gap, then widens the word space (up to 3
+  spaces), then shrinks both halves together in 5% steps (to 70% at most). Bison: 75%, double space,
+  "OUR" on the flap and "ORATOR" on the aileron. Gripen: 90%. The small tick inside the Castellar O is the
+  font's own engraving, not a feather.
+- Intake shock cone (Bison): a plain nose box around the cone also holds the intake lip, which then turns
+  red as a ring. Give the box `whole` true so only the cone part is painted (design.py honors it since
+  2026-12-08, as livery.py does).
 
 - Weathering: the Dragon Crew weathering (the game texture's high-pass) carries the stock tail number,
   roundels and stencils through as dark ghosts on a camouflaged texture (the Gripen's "208" on the fin).

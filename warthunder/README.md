@@ -219,6 +219,23 @@ Extract each store model named under `parts` in the jet file the same way from `
 `us_bru61` are in `aircrafts/air.grp`). The stores come from `gamedata/flightmodels/<jet>.blk` (see
 "Stores"); containers name further weapon blks, follow those too.
 
+### MiG-21 Bison
+
+The second Devil Company build (2026-12-08). The Bison's jet file is shared with its Dragon Crew skin: it
+only gained `"design": "devil-company"`, and design.py reads the Dragon Crew keys it already had (fin badge,
+lettering, accents, keep, parts) as they are. Rounds in `out/rounds_mig-21_bison/<n>/note.txt`. After the
+extractor, "Extract the Bison mesh" and its stores ("Stores"):
+
+```sh
+mkdir -p warthunder/templates/mig-21_bison
+cp "C:/Program Files (x86)/Steam/steamapps/common/War Thunder/UserSkins/template_mig-21_bison/"* warthunder/templates/mig-21_bison/
+python warthunder/design.py mig-21_bison
+python warthunder/design.py mig-21_bison --no-render --install
+```
+
+Both skins sit side by side in `UserSkins`: `0OPS-Dragon-Crew-mig-21_bison` and
+`O0PS-Devil-Company-mig-21_bison`.
+
 ## Dragon Crew skin (0OPS livery)
 
 The 0OPS squadron's Dragon Crew skin, generated per jet, skin folder `0OPS-Dragon-Crew-<jet>`: one flat

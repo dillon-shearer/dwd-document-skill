@@ -1,6 +1,7 @@
 {
   "model": "mig_21_bison",
   "prefix": "mig_21_bison",
+  "design": "devil-company",
   "splinter": {"cell": [2.6, 1.4, 1.1], "seed": 33, "mirror": true, "share": 0.6},
   "fin_badge": {"center": [-4.80, 1.65], "height": 0.5, "max_offset": 0.2},
   "wingtips": [
