@@ -89,6 +89,8 @@
   "tips.nose_pattern": "solid",
   "tips.pitot": "on",
   "tips.pitot_color": "main",
+  "tips.nozzle": "on",
+  "tips.nozzle_color": "main",
   "extras.cheatline": "none",
   "extras.cheatline_style": "tapered",
   "extras.antiglare": "none",

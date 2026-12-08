@@ -30,6 +30,11 @@ Devil Company skin (`O0PS-Devil-Company-<jet>`, the second skin): the design is 
 "Devil Company skin". Hold every choice in it. To view or change a design: `python warthunder/picker.py`,
 open `warthunder/out/picker/dragon-crew-picker.html`, paste the JSON and press Load, change, Copy
 selections, save the JSON back in `warthunder/liveries/dragon-crew/` (README "Design picker").
+Build it on a plane with one command, which builds, renders and writes the contact sheet:
+`python warthunder/design.py <jet>` (then `--no-render --install`); the plane adds only
+`warthunder/jets/<jet>.json`, and every fix goes into the shared `design.py` or MODEL.md "Building the Devil
+Company skin" (its per-plane keys, gotchas and review checklist). Finished Devil Company planes: Gripen C
+(`saab_jas39c_south_africa`). Finished Dragon Crew planes: MiG-21 Bison, F-5E FCU, Su-30MKK.
 
 Rules that always apply: all per-plane work goes in `warthunder/jets/<jet>.json` only; shared art and
 style changes go in `warthunder/liveries/dragon-crew/`; never hand-paint a texture; Blender with `-b`
