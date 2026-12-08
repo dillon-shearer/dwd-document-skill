@@ -46,35 +46,6 @@ def top_raster(P, N, cell=0.02, sign=1.0):
     return lo[:2], cell, hz.reshape(H, W), fz.reshape(H, W)
 
 
-
-def spine_strip(P, N, cell=0.04, facing=0.5, cap=0.6, bridge=1.2):
-    from scipy.ndimage import median_filter
-    lo, cell, hz, fz = top_raster(P, N, cell)
-    H, W = hz.shape
-    j0 = int(round(-lo[1] / cell))
-    half = np.zeros(W)
-    for i in range(W):
-        js = [j for j in range(j0 - 3, j0 + 4) if 0 <= j < H and fz[j, i] > facing]
-        if not js:
-            continue
-        side = []
-        for sg in (1, -1):
-            j = max(js) if sg > 0 else min(js)
-            zl = hz[j, i]
-            while 0 <= j + sg < H and fz[j + sg, i] > facing and abs(hz[j + sg, i] - zl) < 2.0 * cell and abs(j + sg - j0) * cell < cap:
-                j += sg
-                zl = hz[j, i]
-            side.append(abs(j - j0) * cell)
-        half[i] = min(side)
-    half = median_filter(half, size=7)
-    on = np.nonzero(half >= 2 * cell)[0]
-    for a, b in zip(on[:-1], on[1:]):
-        if 1 < b - a <= bridge / cell:
-            half[a + 1:b] = np.minimum(half[a], half[b])
-    xs = lo[0] + (np.arange(W) + 0.5) * cell
-    return [[round(float(x), 3), round(float(h), 3)] for x, h in zip(xs, half) if h >= 2 * cell]
-
-
 def runs_of(row, gap=2, min_len=5):
     xs = np.nonzero(row)[0]
     out = []

@@ -227,7 +227,6 @@ def plane_data(spec):
     meta = {
         "source": source,
         "outline": ol,
-        "strip": fit.spine_strip(P, N, cap=0.04 * float(P[..., 0].max() - P[..., 0].min())),
         "canopy_x": canopy_x,
         "intake": spec.get("intake"),
         "fin_badge": cfg.get("fin_badge"),

@@ -37,7 +37,7 @@ button.on { background: var(--acc); border-color: var(--acc); }
 <body>
 <div id="app">
   <aside id="panel">
-    <h1>Dragon Crew picker, iteration 4: Hadrian</h1>
+    <h1>Dragon Crew picker, iteration 3</h1>
     <div class="sub">Pick the new look. The model updates as you change anything. Drag to orbit, wheel to zoom, double click to reset. (?) marks an option whose look in game is uncertain. When done: write notes, press Copy selections and paste the JSON as the answer on the ticket.</div>
     <div id="groups"></div>
     <details open>
@@ -61,7 +61,7 @@ window.ART = null;
 </script>
 <script>
 "use strict";
-const VERSION = 4;
+const VERSION = 3;
 const PLANES = window.PLANES || [];
 const ART = window.ART;
 
@@ -82,31 +82,6 @@ const PATTERNS = [["solid", "Solid"], ["stripes", "Stripes"], ["chevron", "Chevr
 
 const SCHEMA = [
   { id: "presets", title: "Presets", fields: [] },
-  { id: "hadrian", title: "Hadrian look (v4): sword, trim, smoothing, lines, motto band", fields: [
-    { k: "mid", label: "Middle of the body", opts: [["sword", "C: a sword down the spine (your pick)"], ["none", "A: clean black"], ["fade", "B: feathers that fade out toward the sides"]], dc: "none", cur: "none" },
-    { k: "sword_len", label: "Sword length (1 = right up to the fin or tail)", type: "range", min: 0.5, max: 1, step: 0.02, dc: 1, cur: 1 },
-    { k: "sword_width", label: "Sword width", type: "range", min: 0.6, max: 1.6, step: 0.05, dc: 1, cur: 1 },
-    { k: "sword_line", label: "Sword outline weight", type: "range", min: 0.4, max: 2, step: 0.05, dc: 1, cur: 1 },
-    { k: "le_trim", label: "Wing leading-edge trim", opts: [["double", "Clean double line, thick outside, thin inside"], ["solid", "Solid band"], ["key_solid", "Greek key cut out of a solid band"], ["key", "Greek key in lines (pass 4)"], ["none", "No trim"]], dc: "key", cur: "key" },
-    { k: "le_size", label: "Trim width", type: "range", min: 0.4, max: 1.6, step: 0.05, dc: 1, cur: 1 },
-    { k: "le_weight", label: "Trim line weight", type: "range", min: 0.4, max: 2, step: 0.05, dc: 1, cur: 1 },
-    { k: "le_inset", label: "Trim inset from the leading edge (m)", type: "range", min: 0, max: 0.3, step: 0.01, dc: 0.03, cur: 0.03 },
-    { k: "smooth", label: "Edge smoothing in meters (0 = follow the mesh exactly, high = straight lines)", type: "range", min: 0, max: 0.4, step: 0.01, dc: 0.05, cur: 0.05 },
-    { k: "trim_smooth", label: "Extra smoothing for the trim line only (m)", type: "range", min: 0, max: 0.4, step: 0.01, dc: 0.06, cur: 0.06 },
-    { k: "trim_path", label: "Trim at a crank (Gripen dog-tooth, F-5E and Su-30MKK root extensions)", opts: [["round", "Round the corner"], ["outer", "Outer panel only, stop at the crank"], ["straight", "One straight run, root to tip"], ["follow", "Follow every corner (pass 4)"]], dc: "follow", cur: "follow" },
-    { k: "trim_round", label: "Corner rounding radius (m)", type: "range", min: 0.1, max: 2.5, step: 0.05, dc: 0.8, cur: 0.8 },
-    { k: "trim_tails", label: "Trim on the tailplanes too (sketch wings)", opts: [["on", "On"], ["off", "Off"]], dc: "on", cur: "on" },
-    { k: "sketch", label: "Line style", opts: [["clean", "Clean single line"], ["sketch", "Sketch: two light overlapping strokes, like a pencil study"]], dc: "clean", cur: "clean" },
-    { k: "feather_line", label: "Feather line weight", type: "range", min: 0.3, max: 2.5, step: 0.05, dc: 1, cur: 1 },
-    { k: "feather_gap", label: "Feather spacing", type: "range", min: 0.6, max: 1.8, step: 0.05, dc: 1, cur: 1 },
-    { k: "feather_splay", label: "Feather fan-out toward the tips", type: "range", min: 0, max: 1.6, step: 0.05, dc: 1, cur: 1 },
-    { k: "cov_depth", label: "Where the long feathers start (share of the chord)", type: "range", min: 0.15, max: 0.7, step: 0.01, dc: 0.42, cur: 0.42 },
-    { k: "coverts", label: "Small scale feathers near the leading edge", opts: [["on", "On"], ["off", "Off"]], dc: "on", cur: "on" },
-    { k: "scale_size", label: "Scale feather size", type: "range", min: 0.6, max: 1.8, step: 0.05, dc: 1, cur: 1 },
-    { k: "band_color", label: "Motto band color", opts: [["black", "Pure black"], ["base", "Same black as the body"], ["oxblood", "Very dark red"], ["off", "No band: letters cut out of the feathers (v3)"]], dc: "base", cur: "base" },
-    { k: "band_finish", label: "Motto band finish", opts: [["matte", "Matte (pass 3/4)"], ["satin", "Satin"], ["gloss", "Gloss"]], dc: "matte", cur: "matte" },
-    { k: "motto_weight", label: "Motto letter weight", type: "range", min: 0, max: 2, step: 0.05, dc: 1, cur: 1 }
-  ] },
   { id: "base", title: "Base", fields: [
     { k: "color", label: "Color", opts: BASE_COLORS, dc: "jet", cur: "black" },
     { k: "custom", label: "Custom color", type: "color", dc: "#101012", cur: "#101012" },
@@ -145,7 +120,7 @@ const SCHEMA = [
     { k: "finish", label: "Emblem finish", opts: FIN_INH, dc: "inherit", cur: "inherit" }
   ]},
   { id: "shape", title: "Dragon shape", fields: [
-    { k: "style", label: "Drawing", opts: [["current", "Current solid silhouette"], ["detailed", "Detailed: wing bones, membrane, spine, scales"], ["lineart", "Line art"], ["skeletal", "Skeletal"], ["seraph", "Seraph wings, feathered, no dragon (Hadrian's black seraph-wing armor) (v2)"], ["none", "No dragon (v2)"], ["plumage", "Hadrian plumage: one feather pattern over the whole top, same on every plane (v4)"]], dc: "detailed", cur: "current" },
+    { k: "style", label: "Drawing", opts: [["current", "Current solid silhouette"], ["detailed", "Detailed: wing bones, membrane, spine, scales"], ["lineart", "Line art"], ["skeletal", "Skeletal"], ["seraph", "Seraph wings, feathered, no dragon (Hadrian's black seraph-wing armor) (v2)"], ["none", "No dragon (v2)"]], dc: "detailed", cur: "current" },
     { k: "anatomy", label: "Anatomy", opts: [["fan", "Thin body, fanned wings (v1)"], ["real", "Realistic: body joined at the wing roots, curved tapered fingers, shallow membrane (v2)"]], dc: "fan", cur: "fan" },
     { k: "bones", label: "Wing bones", opts: [["loud", "In the second tone (v1)"], ["quiet", "Quiet: a shade darker than the membrane (v2)"], ["gloss", "Gloss only, same color (?)"], ["none", "No bones"]], dc: "loud", cur: "loud" },
     { k: "head", label: "Head", opts: [["wedge", "Wedge snout (current)"], ["horned", "Long horned head"], ["crested", "Crested, frilled"], ["jaws", "Open jaws"]], dc: "horned", cur: "wedge" },
@@ -249,20 +224,12 @@ PRESETS.v1 = Object.assign({}, PRESETS.devil, V1);
 PRESETS.v2 = Object.assign({}, PRESETS.v1, { "emblem.frame": "shield_lab_open", "shape.anatomy": "real", "shape.bones": "quiet", "extras.motto_place": "wings", "extras.motto_cross": "cut", "scope.first": "gripen" });
 PRESETS.v3 = Object.assign({}, PRESETS.v2, { "coverage.body": "none", "base.texture": "none", "extras.antiglare": "none", "fill.finish": "satin", "fin.position": "fit" });
 PRESETS.v3line = Object.assign({}, PRESETS.v3, { "shape.style": "lineart" });
-PRESETS.hadrian = Object.assign({}, PRESETS.v3, { "shape.style": "seraph", "fill.fill": "ghost", "fill.edge": "main", "fill.edge_width": 1, "emblem.design": "pitchfork", "extras.le_stripe": "main", "extras.le_style": "labyrinth", "hadrian.le_trim": "none", "hadrian.band_color": "off" });
-PRESETS.hadrian4 = Object.assign({}, PRESETS.hadrian, { "shape.style": "plumage", "scope.name": "O0PS-Devil-Company-[plane_name]", "tips.nose_color": "accent", "tips.pitot_color": "accent", "hadrian.le_trim": "key", "hadrian.band_color": "base" });
-PRESETS.hadrian4b = Object.assign({}, PRESETS.hadrian4, { "tips.nose": "off", "tips.pitot": "off" });
-PRESETS.hadrian4fade = Object.assign({}, PRESETS.hadrian4, { "hadrian.mid": "fade" });
-PRESETS.hadrian4sword = Object.assign({}, PRESETS.hadrian4, { "hadrian.mid": "sword" });
-PRESETS.h4 = Object.assign({}, PRESETS.hadrian4, { "hadrian.mid": "sword", "hadrian.le_trim": "double", "hadrian.band_color": "black", "hadrian.band_finish": "satin", "hadrian.trim_smooth": 0.12 });
-PRESETS.sketch4 = Object.assign({}, PRESETS.hadrian, { "scope.name": "O0PS-Devil-Company-[plane_name]", "tips.nose_color": "accent", "tips.pitot_color": "accent", "hadrian.mid": "sword", "extras.le_stripe": "none", "hadrian.le_trim": "double", "hadrian.trim_path": "round", "hadrian.band_color": "black", "hadrian.band_finish": "satin" });
-PRESETS.sketch4pencil = Object.assign({}, PRESETS.sketch4, { "hadrian.sketch": "sketch", "hadrian.feather_line": 1.3 });
-PRESETS.sketch4lab = Object.assign({}, PRESETS.sketch4, { "extras.le_stripe": "main", "hadrian.le_trim": "none" });
-const PRESET_LIST = [["sketch4", "Sketch wings v4 (start)"], ["sketch4pencil", "Sketch wings, pencil lines"], ["sketch4lab", "Sketch wings, v3 labyrinth edge"], ["hadrian", "Hadrian v3, exactly as sent"], ["h4", "Feather pattern (pass 4 look)"], ["hadrian4sword", "Pass 4, option C"], ["hadrian4", "Pass 4, option A"], ["hadrian4fade", "Pass 4, option B"], ["hadrian4b", "No red nose cone"], ["v3", "Iteration 3"], ["v1", "Your picks, v1"]];
-const S = Object.assign({}, PRESETS.sketch4);
+PRESETS.hadrian = Object.assign({}, PRESETS.v3, { "shape.style": "seraph", "fill.fill": "ghost", "fill.edge": "main", "fill.edge_width": 1, "emblem.design": "pitchfork", "extras.le_stripe": "main", "extras.le_style": "labyrinth" });
+const PRESET_LIST = [["v3", "Iteration 3 (start)"], ["v3line", "Iteration 3, line art wings"], ["hadrian", "Hadrian"], ["v2", "Iteration 2"], ["v1", "Your picks, v1"], ["devil", "Devil Company"], ["current", "Current look"]];
+const S = Object.assign({}, PRESETS.v3);
 const NOTES = {};
 let PLANE = PLANES.length ? (PLANES.find(p => p.id === "saab_jas39c_south_africa") || PLANES[0]).id : null;
-let presetName = "sketch4";
+let presetName = "v3";
 
 function hexRgb(h) { h = h.replace("#", ""); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16) / 255); }
 function rgbHex(c) { return "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, "0")).join(""); }
@@ -310,7 +277,7 @@ const controls = {};
 function buildUI() {
   SCHEMA.forEach(g => {
     const d = document.createElement("details");
-    d.open = g.id === "presets" || g.id === "hadrian";
+    d.open = true;
     const sm = document.createElement("summary");
     sm.textContent = g.title;
     d.appendChild(sm);
@@ -327,7 +294,7 @@ function buildUI() {
       d.appendChild(row);
       const h = document.createElement("div");
       h.className = "hint";
-      h.textContent = "Sketch wings v4 (start): the v3 Hadrian seraph wings you liked, thin red lines over black, plus this round's fixes. The sword runs further down the spine, the leading edges get a clean double line that rounds the corners instead of the Greek key, and the motto sits on a darker satin black band. Pencil lines and the v3 labyrinth edge are next to it to compare, and \"Hadrian v3, exactly as sent\" is the original. Everything that has been a problem has its own control in the Hadrian look group: edge smoothing, the trim and how it takes a corner, line weight, the sword and the motto band. The other groups are folded.";
+      h.textContent = "Iteration 3 (start): one dragon look on every plane. There is no body on the fuselage, so the fuselage is one clean finish (metallic jet black, no texture, no anti-glare patch). The dragon is the wings only: the same curved, tapered skeleton you liked, fitted to each wing and canard, in satin red with quiet bones. The fin badge is fitted inside each fin's outline, so it sits the same on the Su-30MKK as on the others. The motto stays on the wing backs. Iteration 3, line art wings: the same dragon as a thin red line drawing on black, in the style of the polished community skins. Hadrian: black seraph wings with red feather lines. Iteration 2 and Your picks, v1 are the earlier rounds. (v3) marks what is new in this round.";
       d.appendChild(h);
     }
     const box = document.createElement("div");
@@ -400,7 +367,6 @@ function fromJSON(obj) {
   if (!obj || obj.format !== "dragon-crew-picker") throw new Error("not a Dragon Crew picker JSON");
   if (obj.version > VERSION) throw new Error("JSON version " + obj.version + " is newer than this picker (" + VERSION + ")");
   Object.assign(S, PRESETS.devil);
-  if ((obj.version || 1) < 4) Object.assign(S, { "hadrian.le_trim": "none", "hadrian.band_color": "off" });
   Object.keys(obj.selections || {}).forEach(k => { if (KEYS.indexOf(k) >= 0) S[k] = obj.selections[k]; });
   SCHEMA.forEach(g => { NOTES[g.id] = (obj.notes || {})[g.id] || ""; });
   document.getElementById("general").value = obj.general_notes || "";
@@ -476,7 +442,6 @@ function planeGeo(pl) {
   geo.TE = y => lerpTable(wst, y, 2);
   geo.front = ol.front ? ol.front.st.slice().sort((a, b) => a[0] - b[0]) : null;
   geo.spine = ol.spine;
-  geo.rear = ol.rear && ol.rear.st && ol.rear.st.length > 2 ? ol.rear.st.slice().sort((a, b) => a[0] - b[0]) : null;
   geo.fin = ol.fin;
   const tips = m.wingtips || [];
   geo.wingTip = tips.find(t => /wing/.test(t.what || "")) || tips[0];
@@ -948,7 +913,7 @@ function drawSeraph(geo, pt, surface) {
     c1 = { hex: b.hex, rough: gl[0], metal: b.metal, ghost: true };
   }
   const es = S["fill.edge"] !== "none" ? ref(S["fill.edge"]) : shade(c1, 0.72);
-  const ew = Math.max(S["fill.edge_width"], 0.5) * 0.01 * pt.k * S["hadrian.feather_line"];
+  const ew = Math.max(S["fill.edge_width"], 0.5) * 0.01 * pt.k;
   const maps = [wingMapper(geo, "fitted", S["coverage.span"], "wing")];
   if (S["coverage.canards"] === "on" && geo.front) maps.push(wingMapper(geo, "fitted", "full", "front"));
   const feathers = seraphCanon();
@@ -956,377 +921,14 @@ function drawSeraph(geo, pt, surface) {
   maps.forEach(mp => [1, -1].forEach(sg => {
     const W = pts => pts.map(([u, v]) => { const p = mp(u, v); return [p[0], sg * p[1]]; });
     feathers.forEach(f => {
-      const fp = W(f.pts), path = pt.worldPath([fp]);
+      const path = pt.worldPath([W(f.pts)]);
       pt.fill(path, c1, 0.9);
-      sketchStroke(pt, path, fp, es, ew, 0.9, true);
-      if (f.rachis) { const rp = W(f.rachis); sketchStroke(pt, pt.worldPath([rp], false), rp, es, ew * 0.7, 0.9, false); }
+      pt.stroke(path, es, ew, 0.9);
+      if (f.rachis) pt.stroke(pt.worldPath([W(f.rachis)], false), es, ew * 0.7, 0.9);
     });
   }));
   pt.both(ctx => ctx.restore());
-  if (surface === "top") {
-    const b = baseSpec(), sc = geo.scale;
-    const ghost = { hex: b.hex, rough: FINISH.gloss[0], metal: b.metal, ghost: true };
-    const line = S["fill.edge"] !== "none" ? ref(S["fill.edge"]) : ref("main");
-    const r = 0.2 * sc * S["hadrian.scale_size"];
-    drawMid(geo, pt, ghost, line, Math.max(S["fill.edge_width"], 0.5) * 0.013 * sc * pt.k * S["hadrian.feather_line"], shade(line, 0.72), r, 1.45 * r, 0.6, 0.45);
-    drawLeTrims(geo, pt, liftSurfaces(geo).filter(sf => sf.kind !== "front" || S["coverage.canards"] === "on"), line);
-  }
   return null;
-}
-function liftSurfaces(geo) {
-  const out = [{ st: geo.wst, kind: "wing" }];
-  if (geo.front) out.push({ st: geo.front, kind: "front" });
-  if (geo.rear) out.push({ st: geo.rear, kind: "rear" });
-  const sc = geo.scale;
-  return out.map(o => {
-    const tol = S["hadrian.smooth"] * sc;
-    const med = (c) => o.st.map((q, i) => { const w = o.st.slice(Math.max(0, i - 3), i + 4).map(r => r[c]).sort((x, y) => x - y); return [q[0], w[w.length >> 1]]; });
-    const le = simplifyDP(med(1), tol), te = simplifyDP(med(2), tol);
-    const st = o.st.map(q => [q[0], lerpTable(le, q[0], 1), lerpTable(te, q[0], 1)]);
-    return Object.assign(o, { st: st, LE: y => lerpTable(le, y, 1), TE: y => lerpTable(te, y, 1), y0: st[0][0], y1: st[st.length - 1][0] });
-  });
-}
-function surfacePath(pt, sf, sg, inset) {
-  const st = sf.st;
-  const pts = st.map(q => [q[1] - inset, sg * q[0]]).concat(st.slice().reverse().map(q => [q[2] + inset, sg * q[0]]));
-  return pt.worldPath([pts]);
-}
-function featherPoly(base, dir, L, w, round) {
-  const n = [-dir[1], dir[0]], A = [], B = [];
-  for (let i = 0; i <= 16; i++) {
-    const t = i / 16;
-    const hw = round ? w * Math.sin(Math.PI * Math.min(1, 0.15 + 0.85 * t)) : w * Math.pow(Math.sin(Math.PI * (0.04 + 0.96 * t)), 0.45) * (1 - 0.25 * t);
-    const p = [base[0] + dir[0] * L * t, base[1] + dir[1] * L * t];
-    A.push([p[0] + n[0] * hw, p[1] + n[1] * hw]); B.push([p[0] - n[0] * hw, p[1] - n[1] * hw]);
-  }
-  return A.concat(B.reverse());
-}
-function scalePoly(cx, cy, r, sg) {
-  const o = [];
-  for (let i = 0; i <= 18; i++) { const a = Math.PI * i / 18; o.push([cx - Math.sin(a) * r * 1.15, cy + sg * Math.cos(a) * r]); }
-  o.push([cx + 0.35 * r, cy - sg * r], [cx + 0.35 * r, cy + sg * r]);
-  return o;
-}
-function keyBand(pt, A, B, nrm, dep, sp, k) {
-  const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
-  const n = Math.max(3, Math.round(L / (dep * 1.5)));
-  const at = (t, d) => [A[0] + (B[0] - A[0]) * t + nrm[0] * d * dep, A[1] + (B[1] - A[1]) * t + nrm[1] * d * dep];
-  const polys = [[at(0, 0), at(1, 0)], [at(0, 1.25), at(1, 1.25)]];
-  const unit = [[0, 0.12], [0, 1], [0.78, 1], [0.78, 0.32], [0.42, 0.32], [0.42, 0.66]];
-  for (let j = 0; j < n; j++) polys.push(unit.map(([u, d]) => at((j + 0.1 + u * 0.85) / n, d)));
-  pt.stroke(pt.worldPath(polys, false), sp, dep * 0.24 * k, 0.0, "miter");
-}
-function simplifyDP(pts, tol) {
-  if (pts.length < 3) return pts.slice();
-  const a = pts[0], b = pts[pts.length - 1];
-  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
-  let im = 0, dm = 0;
-  for (let i = 1; i < pts.length - 1; i++) { const d = Math.abs((pts[i][0] - a[0]) * dy - (pts[i][1] - a[1]) * dx) / L; if (d > dm) { dm = d; im = i; } }
-  if (dm <= tol) return [a, b];
-  return simplifyDP(pts.slice(0, im + 1), tol).slice(0, -1).concat(simplifyDP(pts.slice(im), tol));
-}
-function trimGeom(pts, hint, dep) {
-  const segN = [];
-  for (let i = 1; i < pts.length; i++) {
-    let tx = pts[i][0] - pts[i - 1][0], ty = pts[i][1] - pts[i - 1][1];
-    const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
-    let nx = -ty, ny = tx;
-    if (nx * hint[0] + ny * hint[1] < 0) { nx = -nx; ny = -ny; }
-    segN.push([nx, ny, tl]);
-  }
-  const vN = pts.map((p, i) => {
-    const a = segN[Math.max(0, i - 1)], b = segN[Math.min(segN.length - 1, i)];
-    let nx = a[0] + b[0], ny = a[1] + b[1];
-    const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
-    const c = Math.max(0.5, nx * a[0] + ny * a[1]);
-    return [nx / c, ny / c];
-  });
-  const rail = d => pts.map((p, i) => [p[0] + vN[i][0] * d * dep, p[1] + vN[i][1] * d * dep]);
-  const units = [];
-  const unit = [[0, 0.2], [0, 1.0], [0.8, 1.0], [0.8, 0.2], [0.4, 0.2], [0.4, 0.62]];
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i], n = segN[i - 1];
-    const cnt = Math.floor(n[2] / (1.6 * dep));
-    if (cnt < 1) continue;
-    const pad = (n[2] - cnt * 1.6 * dep) / 2 / n[2];
-    const at = (t, d) => [a[0] + (b[0] - a[0]) * t + n[0] * d * dep, a[1] + (b[1] - a[1]) * t + n[1] * d * dep];
-    for (let j = 0; j < cnt; j++) units.push(unit.map(([u, d]) => at(pad + (j + 0.15 + u * 0.75) * 1.6 * dep / n[2], d)));
-  }
-  return { rail: rail, units: units };
-}
-function keyAlong(pt, pts, hint, dep, sp, k, width, facing) {
-  const g = trimGeom(pts, hint, dep);
-  pt.stroke(pt.worldPath([g.rail(0), g.rail(1.2)].concat(g.units), false), sp, dep * (width || 0.16) * k, facing == null ? 0.5 : facing, "miter");
-}
-function turnAt(p, i) {
-  const a = Math.atan2(p[i][1] - p[i - 1][1], p[i][0] - p[i - 1][0]), b = Math.atan2(p[i + 1][1] - p[i][1], p[i + 1][0] - p[i][0]);
-  let d = Math.abs(b - a);
-  return d > Math.PI ? 2 * Math.PI - d : d;
-}
-function roundCorners(p, r) {
-  if (p.length < 3) return p.slice();
-  const out = [p[0]];
-  for (let i = 1; i < p.length - 1; i++) {
-    const A = p[i - 1], B = p[i], C = p[i + 1];
-    const la = Math.hypot(B[0] - A[0], B[1] - A[1]), lc = Math.hypot(C[0] - B[0], C[1] - B[1]);
-    const ra = Math.min(r, 0.45 * la), rc = Math.min(r, 0.45 * lc);
-    const P0 = [B[0] + (A[0] - B[0]) * ra / la, B[1] + (A[1] - B[1]) * ra / la], P2 = [B[0] + (C[0] - B[0]) * rc / lc, B[1] + (C[1] - B[1]) * rc / lc];
-    for (let s = 0; s <= 12; s++) { const t = s / 12; out.push([(1 - t) * (1 - t) * P0[0] + 2 * (1 - t) * t * B[0] + t * t * P2[0], (1 - t) * (1 - t) * P0[1] + 2 * (1 - t) * t * B[1] + t * t * P2[1]]); }
-  }
-  out.push(p[p.length - 1]);
-  return out;
-}
-function trimPath(pts, sc) {
-  const mode = S["hadrian.trim_path"];
-  const p = simplifyDP(pts, Math.max(S["hadrian.trim_smooth"] * sc, 0.002));
-  if (mode === "round") return roundCorners(p, S["hadrian.trim_round"] * sc);
-  if (mode === "outer") {
-    const ya = pts[0][1], yb = pts[pts.length - 1][1];
-    let best = 0, bt = 6 * Math.PI / 180;
-    for (let i = 1; i < p.length - 1; i++) { const u = (p[i][1] - ya) / ((yb - ya) || 1), t = turnAt(p, i); if (u < 0.8 && t > bt) { bt = t; best = i; } }
-    return p.slice(best);
-  }
-  if (mode === "straight") {
-    const n = pts.length, my = pts.reduce((a, q) => a + q[1], 0) / n, mx = pts.reduce((a, q) => a + q[0], 0) / n;
-    let num = 0, den = 0;
-    pts.forEach(q => { num += (q[1] - my) * (q[0] - mx); den += (q[1] - my) * (q[1] - my); });
-    const m = den ? num / den : 0;
-    const off = Math.min(...pts.map(q => q[0] - (mx + m * (q[1] - my))));
-    const ya = pts[0][1], yb = pts[n - 1][1];
-    return [[mx + m * (ya - my) + off, ya], [mx + m * (yb - my) + off, yb]];
-  }
-  return p;
-}
-function drawTrim(pt, pts, hint, dep, sp, k, facing, mode, weight) {
-  const g = trimGeom(pts, hint, dep);
-  const band = (d0, d1) => pt.worldPath([g.rail(d0).concat(g.rail(d1).reverse())]);
-  if (mode === "key") return keyAlong(pt, pts, hint, dep, sp, k, 0.16 * weight, facing);
-  if (mode === "double") {
-    pt.fill(band(0, 0.42 * weight), sp, facing);
-    pt.fill(band(0.78, 0.78 + 0.16 * weight), sp, facing);
-    return;
-  }
-  if (mode === "solid") return pt.fill(band(0, 0.9), sp, facing);
-  if (mode === "key_solid") {
-    pt.fill(band(0, 1.2), sp, facing);
-    const b = baseSpec();
-    pt.stroke(pt.worldPath(g.units, false), { hex: b.hex, rough: b.rough, metal: b.metal }, dep * 0.13 * weight * k, facing, "miter");
-  }
-}
-function stripSegments(geo) {
-  const raw = (geo.pl.meta.strip || []).slice().sort((a, b) => a[0] - b[0]);
-  const sc = geo.scale;
-  const mesh = loadMesh(geo.pl);
-  const xNose = mesh.nose ? mesh.nose[0] - 0.08 * sc : Infinity;
-  const fst = geo.fin && geo.fin.st && geo.fin.st.length ? geo.fin.st : null;
-  const xFin = fst && Math.abs(geo.fin.y || 0) < 0.3 ? fst[0][1] + 0.12 * sc : -Infinity;
-  const segs = [];
-  let cur = [];
-  raw.forEach(p => {
-    if (p[0] > xNose || p[0] < xFin) return;
-    if (cur.length && p[0] - cur[cur.length - 1][0] > 0.15) { segs.push(cur); cur = []; }
-    cur.push([p[0], Math.min(p[1], 0.5 * sc)]);
-  });
-  if (cur.length) segs.push(cur);
-  return segs.filter(g => g[g.length - 1][0] - g[0][0] > 1.0 * sc).map(g => {
-    const h = g.map(p => p[1]), win = Math.max(2, Math.round(0.45 * sc / 0.04));
-    const mn = h.map((_, i) => Math.min(...h.slice(Math.max(0, i - win), i + win + 1)));
-    const sm = mn.map((_, i) => { const w = mn.slice(Math.max(0, i - win), i + win + 1); return w.reduce((a, b) => a + b, 0) / w.length; });
-    return g.map((p, i) => [p[0], sm[i]]);
-  });
-}
-function halfAt(seg, x) {
-  if (x < seg[0][0] || x > seg[seg.length - 1][0]) return 0;
-  let i = 1;
-  while (i < seg.length - 1 && seg[i][0] < x) i++;
-  const a = seg[i - 1], b = seg[i], t = (x - a[0]) / ((b[0] - a[0]) || 1);
-  return a[1] + (b[1] - a[1]) * t;
-}
-function drawSword(pt, seg, sc, ghost, line, k, facing, xEnd) {
-  const x0 = seg[seg.length - 1][0], x1 = xEnd;
-  const hs = seg.map(p => p[1]).sort((a, b) => a - b), med = hs[Math.floor(hs.length / 2)];
-  const W = Math.min(0.62 * med, 0.19 * sc) * S["hadrian.sword_width"];
-  const xg = x0 - 0.2 * sc, len = (xg - x1) * S["hadrian.sword_len"];
-  const blade = [];
-  for (let i = 0; i <= 30; i++) {
-    const t = i / 30;
-    const w = W * (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, t / 0.75) * 0.75)) * (t < 0.82 ? 1 : Math.max(0, 1 - (t - 0.82) / 0.18));
-    blade.push([xg - len * t, w]);
-  }
-  const bladePoly = blade.concat(blade.slice().reverse().map(([x, y]) => [x, -y]));
-  const gW = 3.2 * W, gH = 0.45 * W;
-  const guard = [];
-  for (let i = 0; i <= 16; i++) { const t = i / 16, y = -gW + 2 * gW * t, c = 0.35 * W * Math.pow(Math.abs(2 * t - 1), 2); guard.push([xg + gH / 2 + c, y]); }
-  for (let i = 16; i >= 0; i--) { const t = i / 16, y = -gW + 2 * gW * t, c = 0.35 * W * Math.pow(Math.abs(2 * t - 1), 2); guard.push([xg - gH / 2 + c, y]); }
-  const gl = 1.7 * W, grip = [[xg + gH / 2, 0.38 * W], [xg + gH / 2 + gl, 0.32 * W], [xg + gH / 2 + gl, -0.32 * W], [xg + gH / 2, -0.38 * W]];
-  const pc = [xg + gH / 2 + gl + 0.45 * W, 0];
-  const pommel = [];
-  for (let i = 0; i < 24; i++) { const a = 2 * Math.PI * i / 24; pommel.push([pc[0] + Math.cos(a) * 0.5 * W, Math.sin(a) * 0.62 * W]); }
-  const lw = 0.045 * sc * k * S["hadrian.sword_line"];
-  [bladePoly, guard, grip, pommel].forEach(p => { const path = pt.worldPath([p]); pt.fill(path, ghost, facing); pt.stroke(path, line, lw, facing); });
-  pt.stroke(pt.worldPath([[[xg - 0.1 * len, 0], [xg - 0.72 * len, 0]]], false), line, lw * 0.7, facing);
-}
-function drawPlumage(geo, pt, surface) {
-  const sc = geo.scale, k = pt.k;
-  const line = ref(S["fill.edge"] !== "none" ? S["fill.edge"] : "main");
-  const soft = shade(line, 0.72);
-  const b = baseSpec();
-  const ghost = { hex: b.hex, rough: FINISH.gloss[0], metal: b.metal, ghost: true };
-  const ew = Math.max(S["fill.edge_width"], 0.5) * 0.013 * sc * k * S["hadrian.feather_line"];
-  const surfs = liftSurfaces(geo);
-  const r = 0.2 * sc * S["hadrian.scale_size"], row = 1.45 * r, chev = 0.6;
-  const facing = surface === "bottom" || surface === "ghost" ? 0.5 : 0.45;
-  const scalesIn = (clip, sg, x0, x1, y0, y1) => {
-    pt.both(ctx => { ctx.save(); ctx.clip(clip); });
-    for (let j = Math.floor(y0 / (1.75 * r)), y = 0.55 * r + j * 1.75 * r; y < y1 + r; j++, y += 1.75 * r) {
-      const ph = ((-(j % 2) * row / 2 - y * chev) % row + row) % row;
-      for (let x = ph + Math.floor((x1 + r - ph) / row) * row; x > x0 - r; x -= row) {
-        const path = pt.worldPath([scalePoly(x, sg * y, r, sg)]);
-        pt.fill(path, ghost, facing);
-        pt.stroke(path, soft, ew, facing);
-      }
-    }
-    pt.both(ctx => ctx.restore());
-  };
-  drawMid(geo, pt, ghost, line, ew, soft, r, row, chev, facing);
-  [1, -1].forEach(sg => {
-    surfs.forEach(sf => {
-      const span = sf.y1 - sf.y0;
-      const cov = S["hadrian.cov_depth"] * (sf.kind === "wing" ? 1 : 0.83);
-      const covD = q => Math.min(cov * (q[1] - q[2]), 1.1 * sc);
-      const clip = surfacePath(pt, sf, sg, 0.02);
-      const covZone = pt.worldPath([sf.st.map(q => [q[1], sg * q[0]]).concat(sf.st.slice().reverse().map(q => [q[1] - covD(q) + 0.04 * sc, sg * q[0]]))]);
-      pt.both(ctx => { ctx.save(); ctx.clip(clip); });
-      const xs = sf.st.map(q => q[1]), xt = sf.st.map(q => q[2]);
-      if (S["hadrian.coverts"] === "on") scalesIn(covZone, sg, Math.min(...xt), Math.max(...xs), sf.y0, sf.y1);
-      const gap = (sf.kind === "wing" ? 0.42 : 0.34) * sc * S["hadrian.feather_gap"];
-      const n = Math.max(4, Math.round(span / gap));
-      for (let i = n; i >= 0; i--) {
-        const u = i / n, y = sf.y0 + span * u;
-        const le = sf.LE(y), te = sf.TE(y), ch = le - te;
-        const a = (6 + 26 * Math.pow(u, 1.3)) * S["hadrian.feather_splay"] * Math.PI / 180;
-        const dir = [-Math.cos(a), Math.sin(a)];
-        const base = [le - Math.min(cov * ch, 1.1 * sc), y];
-        const L = (base[0] - te) / Math.cos(a) + 0.25 * sc;
-        const f = featherPoly(base, dir, L, 0.55 * gap, false).map(([x, yy]) => [x, sg * yy]);
-        const path = pt.worldPath([f]);
-        pt.fill(path, ghost, 0.85);
-        sketchStroke(pt, path, f, line, ew, 0.85, true);
-        const rq = [base, [base[0] + dir[0] * L * 0.92, base[1] + dir[1] * L * 0.92]].map(([x, yy]) => [x, sg * yy]);
-        sketchStroke(pt, pt.worldPath([rq], false), rq, line, ew * 0.7, 0.85, false);
-      }
-      pt.both(ctx => ctx.restore());
-    });
-  });
-  drawLeTrims(geo, pt, surfs, line);
-  return null;
-}
-function sketchStroke(pt, path, poly, sp, w, facing, closed) {
-  if (S["hadrian.sketch"] !== "sketch") return pt.stroke(path, sp, w, facing);
-  const sc = 0.012;
-  const len = poly.reduce((a, q, i) => i ? a + Math.hypot(q[0] - poly[i - 1][0], q[1] - poly[i - 1][1]) : 0, 0) || 1;
-  const ext = (a, b, e) => { const d = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(d[0], d[1]) || 1; return [b[0] + d[0] / l * e, b[1] + d[1] / l * e]; };
-  [[sc, 0.04], [-sc, -0.03]].forEach(([o, e]) => {
-    let q = poly.map((p, i) => [p[0] + o * Math.sin(i * 1.7 + o * 90), p[1] + o * Math.cos(i * 1.3)]);
-    if (!closed && q.length > 1) { q[q.length - 1] = ext(q[q.length - 2], q[q.length - 1], e * len); q[0] = ext(q[1], q[0], e * len); }
-    pt.stroke(pt.worldPath([q], closed), sp, w * 0.62, facing);
-  });
-}
-function drawLeTrims(geo, pt, surfs, line) {
-  if (S["hadrian.le_trim"] === "none") return;
-  const sc = geo.scale, k = pt.k;
-  [1, -1].forEach(sg => surfs.forEach(sf => {
-    if (S["shape.style"] === "seraph" && sf.kind === "rear" && S["hadrian.trim_tails"] === "off") return;
-    const span = sf.y1 - sf.y0;
-    const dep = (sf.kind === "wing" ? 0.17 : 0.13) * sc * S["hadrian.le_size"];
-    const ya = sf.y0 + 0.1 * span, yb = sf.y1 - 0.05 * span;
-    const lePts = [];
-    for (let i = 0; i <= 40; i++) { const y = ya + (yb - ya) * i / 40; lePts.push([sf.LE(y) - S["hadrian.le_inset"] * sc, y]); }
-    pt.both(ctx => { ctx.save(); ctx.clip(surfacePath(pt, sf, sg, -0.03 * sc)); });
-    drawTrim(pt, trimPath(lePts, sc).map(([x, y]) => [x, sg * y]), [-1, 0], dep, line, k, 0.6, S["hadrian.le_trim"], S["hadrian.le_weight"]);
-    pt.both(ctx => ctx.restore());
-  }));
-}
-function drawMid(geo, pt, ghost, line, ew, soft, r, row, chev, facing) {
-  const sc = geo.scale, k = pt.k;
-  const mid = S["hadrian.mid"];
-  if (mid === "none") return;
-  const segs = stripSegments(geo);
-  if (mid === "fade") segs.forEach(g => {
-    const xa = g[0][0], xb = g[g.length - 1][0], hmax = Math.max(...g.map(p => p[1]));
-    const end = 0.6 * sc;
-    [1, -1].forEach(sg => {
-      for (let j = 0, y = 0.55 * r; y < hmax + r; j++, y += 1.75 * r) {
-        const ph = ((-(j % 2) * row / 2 - y * chev) % row + row) % row;
-        for (let x = ph + Math.floor((xb - ph) / row) * row; x > xa; x -= row) {
-          const h = halfAt(g, x);
-          if (!h) continue;
-          const q = y / h;
-          let al = Math.min(1, Math.max(0, (0.95 - q) / 0.6)) * Math.min(1, (x - xa) / end, (xb - x) / end);
-          if (al <= 0.02) continue;
-          al = al * al * (3 - 2 * al);
-          const path = pt.worldPath([scalePoly(x, sg * y, r, sg)]);
-          pt.both(ctx => { ctx.globalAlpha = al; });
-          pt.fill(path, ghost, facing);
-          pt.stroke(path, soft, ew, facing);
-          pt.both(ctx => { ctx.globalAlpha = 1; });
-        }
-      }
-    });
-  });
-  if (mid === "sword") {
-    const cx = geo.pl.meta.canopy_x;
-    const aft = segs.map(g => cx == null ? g : g.filter(p => p[0] < cx - 0.15 * sc)).filter(g => g.length > 10 && g[g.length - 1][0] - g[0][0] > 1.5 * sc).sort((a, b) => (b[b.length - 1][0] - b[0][0]) - (a[a.length - 1][0] - a[0][0]))[0];
-    const fst = geo.fin && geo.fin.st && geo.fin.st.length ? geo.fin.st : null;
-    const xEnd = fst && Math.abs(geo.fin.y || 0) < 0.3 ? fst[0][1] + 0.08 * sc : geo.pl.mesh.lo[0] + 0.5 * sc;
-    if (aft) drawSword(pt, aft, sc, ghost, line, k, 0.55, xEnd);
-  }
-}
-function drawMottoBand(geo, pt) {
-  const parts = splitMotto(mottoText());
-  const sc = geo.scale, k = pt.k;
-  const sp = ref(S["extras.motto_color"]);
-  const b = baseSpec();
-  const bandHex = { black: "#000000", base: b.hex, oxblood: "#1c0507" }[S["hadrian.band_color"]] || b.hex;
-  const matte = { hex: bandHex, rough: { matte: 0.85, satin: 0.45, gloss: 0.12 }[S["hadrian.band_finish"]] || 0.85, metal: 0 };
-  const span = geo.tip - geo.root;
-  const y0 = geo.root + 0.06 * span, y1 = geo.tip - 0.1 * span;
-  const probe = document.createElement("canvas").getContext("2d");
-  [[1, parts[0]], [-1, parts[1]]].forEach(([sg, txt]) => {
-    if (!txt) return;
-    const w100 = drawText(probe, txt, "Castellar", 100, false);
-    const off = 0.06 * sc;
-    const lenM = Math.hypot(geo.TE(y1) - geo.TE(y0), y1 - y0);
-    const capM = Math.min(0.86 * lenM / (w100 / 100), 0.3 * sc) * S["extras.motto_size"];
-    const hb = capM * 0.95 + 0.06 * sc;
-    const pA = (y, d) => [geo.TE(y) + off + d, sg * y];
-    const band = [pA(y0, 0), pA(y1, 0), pA(y1, 2 * hb), pA(y0, 2 * hb)];
-    const bp = pt.worldPath([band]);
-    pt.erase(bp);
-    pt.fill(bp, matte, 0.6);
-    const ln = [[pA(y0, 0.025 * sc), pA(y1, 0.025 * sc)], [pA(y0, 2 * hb - 0.025 * sc), pA(y1, 2 * hb - 0.025 * sc)]];
-    pt.stroke(pt.worldPath(ln, false), sp, 0.028 * sc * k, 0.6, "miter");
-    let A = pt.proj.f(...pA(y0, hb), 0), B = pt.proj.f(...pA(y1, hb), 0);
-    if (A[0] > B[0]) { const t = A; A = B; B = t; }
-    const ang = Math.atan2(B[1] - A[1], B[0] - A[0]);
-    const cx = (A[0] + B[0]) / 2, cy = (A[1] + B[1]) / 2, cap = capM * k;
-    pt.both((ctx, w) => {
-      ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
-      ctx.fillStyle = ctx.strokeStyle = sideStyle(ctx, w, sp, 0.6);
-      ctx.lineWidth = cap * 0.07; ctx.lineJoin = "round";
-      drawText(ctx, txt, "Castellar", cap, false);
-      ctx.restore();
-    });
-    pt.both((ctx, w) => {
-      ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
-      ctx.strokeStyle = sideStyle(ctx, w, sp, 0.6); ctx.lineWidth = cap * 0.07 * S["hadrian.motto_weight"] + 0.001; ctx.lineJoin = "round";
-      const probe2 = 200; ctx.font = fontCss("Castellar", probe2);
-      const asc = ctx.measureText("0").actualBoundingBoxAscent || probe2 * 0.72;
-      ctx.font = fontCss("Castellar", probe2 * cap / asc); ctx.textBaseline = "alphabetic";
-      const tw = ctx.measureText(txt).width; ctx.strokeText(txt, -tw / 2, cap / 2);
-      ctx.restore();
-    });
-  });
 }
 function mottoText() { return S["extras.motto"] === "sword" ? "THE SWORD, OUR ORATOR" : S["extras.motto_text"]; }
 function splitMotto(t) {
@@ -1496,7 +1098,6 @@ function bandsClip(geo, pt, bands) {
 function drawDragon(geo, pt, surface) {
   if (S["shape.style"] === "none") return null;
   if (S["shape.style"] === "seraph") return drawSeraph(geo, pt, surface);
-  if (S["shape.style"] === "plumage") return drawPlumage(geo, pt, surface);
   const g = S["shape.anatomy"] === "real" ? dragonGeometryReal(geo) : dragonGeometry(geo);
   const fill = S["fill.fill"];
   const fin = S["fill.finish"];
@@ -1671,10 +1272,10 @@ function buildDecals(pl) {
   }
 
   const dg = drawDragon(geo, top, "top");
-  if (S["extras.motto"] !== "none" && /wings/.test(S["extras.motto_place"])) ((S["shape.style"] === "plumage" || S["shape.style"] === "seraph") && S["hadrian.band_color"] !== "off" ? drawMottoBand : drawWingMotto)(geo, top);
+  if (S["extras.motto"] !== "none" && /wings/.test(S["extras.motto_place"])) drawWingMotto(geo, top);
   if (S["coverage.underside"] !== "none") drawDragon(geo, bot, S["coverage.underside"] === "ghost" ? "ghost" : "bottom");
 
-  if (S["extras.le_stripe"] !== "none" && S["shape.style"] !== "plumage") {
+  if (S["extras.le_stripe"] !== "none") {
     const sp = ref(S["extras.le_stripe"]);
     const w = 0.1 * sc;
     const st = geo.wst;
