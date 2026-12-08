@@ -34,7 +34,7 @@ Build it on a plane with one command, which builds, renders and writes the conta
 `python warthunder/design.py <jet>` (then `--no-render --install`); the plane adds only
 `warthunder/jets/<jet>.json`, and every fix goes into the shared `design.py` or MODEL.md "Building the Devil
 Company skin" (its per-plane keys, gotchas and review checklist). Finished Devil Company planes: Gripen C
-(`saab_jas39c_south_africa`). Finished Dragon Crew planes: MiG-21 Bison, F-5E FCU, Su-30MKK.
+(`saab_jas39c_south_africa`), MiG-21 Bison (`mig-21_bison`). Finished Dragon Crew planes: MiG-21 Bison, F-5E FCU, Su-30MKK.
 
 Rules that always apply: all per-plane work goes in `warthunder/jets/<jet>.json` only; shared art and
 style changes go in `warthunder/liveries/dragon-crew/`; never hand-paint a texture; Blender with `-b`

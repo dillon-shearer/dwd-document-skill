@@ -310,8 +310,12 @@ def bake_main(cfg, ex, layers, tmpl, game_c, model_dir, gltf, prefix):
         if box is None or not on:
             continue
         lo_b, hi_b = np.array(box["min"], np.float32), np.array(box["max"], np.float32)
-        a = np.all((pos >= lo_b) & (pos <= hi_b), 1)
-        if what == "nose cone":
+        if box.get("whole"):
+            ids = [p_id for p_id in np.unique(prim) if picker.in_box(P[prim == p_id].reshape(-1, 3), box)]
+            a = np.isin(prim[tri], ids)
+        else:
+            a = np.all((pos >= lo_b) & (pos <= hi_b), 1)
+        if what == "nose cone" and not box.get("whole"):
             xs = min(box["max"][0], pb["min"][0]) if pb else box["max"][0]
             a &= pos[:, 0] >= xs + 0.01 - (xs - box["min"][0]) * float(sel["tips.nose_width"])
         col[a] = livery.hex_rgb(sp["hex"])
