@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unslop</title>
+<meta name="description" content="Spot the AI defaults on your site. Get a prompt that removes them.">
+<style>
+:root {
+  --paper: #fafaf8;
+  --white: #ffffff;
+  --ink: #111110;
+  --ink-2: #44403b;
+  --ink-3: #6f6b64;
+  --rule: #e3e1db;
+  --accent: #7a2e2e;
+  --accent-hover: #5c2020;
+  --accent-soft: #f3e7e4;
+  color-scheme: light;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--paper); scroll-padding: 24px 0 88px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; padding-bottom: 96px; background: var(--paper); color: var(--ink); font: 400 16px/1.5 'Segoe UI', system-ui, sans-serif; }
+::selection { background: var(--accent-soft); color: var(--ink); }
+.column { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+h1, h2, h3, p, ul, fieldset, legend { margin: 0; padding: 0; }
+ul { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+h1, h2, h3 { font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+h1 { font-size: 44px; }
+h2 { font-size: 30px; }
+h3 { font-size: 20px; }
+h2:focus { outline: none; }
+p { max-width: 68ch; }
+button { margin: 0; font: inherit; text-align: left; cursor: pointer; }
+input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); cursor: pointer; }
+label { cursor: pointer; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.text-button { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; transition: color 120ms; }
+.text-button:hover { color: var(--accent-hover); }
+.copy-button { padding: 10px 24px; border: 0; border-radius: 2px; background: var(--accent); color: var(--white); font-weight: 600; transition: background-color 120ms, opacity 120ms; }
+.copy-button:hover { background: var(--accent-hover); }
+.copy-button:disabled { background: var(--accent); opacity: 0.45; cursor: default; }
+.count { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.status { color: var(--ink-2); }
+.line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; }
+
+.page-header { padding: 32px 0; border-bottom: 1px solid var(--rule); }
+.wordmark { position: relative; width: max-content; margin-bottom: 48px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.1em; text-transform: uppercase; }
+.wordmark::after { content: "Dillon"; content: "Dillon" / ""; position: absolute; top: 0; right: 0; background: var(--paper); color: var(--accent); }
+.lead { margin-top: 16px; color: var(--ink-2); font-size: 20px; line-height: 1.4; }
+.meta { margin-top: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.audit { padding: 24px 0 0; }
+
+.part { margin-top: 64px; }
+.part > .line { margin-top: 16px; }
+.group { margin-top: 48px; }
+.group h3 { margin-bottom: 16px; }
+
+.tell { position: relative; display: grid; gap: 16px; padding: 24px 0; border-top: 1px solid var(--rule); }
+.tell.is-ticked::before { content: ""; position: absolute; top: 0; bottom: 0; left: -12px; width: 3px; background: var(--accent); }
+.tell-text { min-width: 0; }
+.choice { display: flex; align-items: flex-start; gap: 12px; }
+.choice-name { min-width: 0; font-weight: 600; }
+.tell-spot { margin: 4px 0 0 30px; color: var(--ink-2); }
+
+.swap-empty { margin-top: 16px; color: var(--ink-2); }
+.swap-block { padding: 24px 0; border-top: 1px solid var(--rule); }
+.swap-block:first-child { margin-top: 24px; }
+.swap-block legend { margin-bottom: 8px; }
+.option { display: flex; align-items: flex-start; gap: 24px; padding: 8px 0; }
+.option-slot { flex: none; }
+.option-slot:empty { display: none; }
+.option .choice { min-width: 0; }
+.option-text { min-width: 0; }
+.option-default { margin-left: 8px; color: var(--accent); }
+.option-line { display: block; max-width: 68ch; color: var(--ink-2); }
+
+.modes { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: 16px; }
+.prompt-box { display: block; width: 100%; max-width: 68ch; height: 370px; margin: 16px 0; padding: 16px; border: 1px solid var(--rule); border-radius: 2px; background: var(--white); color: var(--ink); font: inherit; resize: none; overflow-y: auto; }
+.part > .copy-line { align-items: center; }
+
+.page-footer { margin-top: 64px; padding: 24px 0; border-top: 1px solid var(--rule); color: var(--ink-3); }
+.bar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 10; border-top: 1px solid var(--rule); background: var(--paper); }
+.bar .line { padding-top: 16px; padding-bottom: 16px; }
+
+@media (min-width: 720px) {
+  .tell { grid-template-columns: 320px minmax(0, 1fr); gap: 32px; }
+}
+@media (min-width: 1080px) {
+  h1 { font-size: 64px; }
+  .page-header { padding: 48px 0; }
+  .part { margin-top: 96px; }
+  .tell { gap: 48px; }
+}
+
+.specimen { position: relative; width: 100%; height: 180px; overflow: hidden; border: 1px solid #e3e1db; background: #ffffff; color: #111827; font: 400 12px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; user-select: none; }
+.specimen * { box-sizing: border-box; }
+.specimen svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.specimen .fill { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 16px 20px; }
+.specimen .mid { align-items: center; text-align: center; }
+.specimen .title { font-size: 21px; font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; }
+.specimen .title-sm { font-size: 14px; font-weight: 700; line-height: 1.3; }
+.specimen .sub { margin-top: 6px; color: #6b7280; font-size: 12px; line-height: 1.45; }
+.specimen .row { display: flex; align-items: center; gap: 10px; }
+.specimen .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 16px; border-radius: 8px; background: #4f46e5; color: #ffffff; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.15); }
+.specimen .btn-ghost { border: 1px solid #d1d5db; background: #ffffff; color: #374151; box-shadow: none; }
+.specimen .card { border: 1px solid #e5e7eb; border-radius: 12px; background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+.specimen .grey { background: #f9fafb; }
+.specimen .on-dark .sub { color: #cbd5e1; }
+
+.specimen .g-bg { background: linear-gradient(135deg, #7c3aed 0%, #6366f1 50%, #3b82f6 100%); color: #ffffff; }
+.specimen .g-bg .sub { color: #e0e7ff; }
+.specimen .g-bg .btn { margin-top: 14px; background: #ffffff; color: #4f46e5; }
+
+.specimen .g-text { background: linear-gradient(90deg, #6366f1, #a855f7, #ec4899); background-clip: text; -webkit-background-clip: text; color: transparent; font-size: 27px; }
+
+.specimen .night { background: #0b1020; color: #ffffff; }
+.specimen .blob { position: absolute; width: 150px; height: 150px; border-radius: 50%; filter: blur(28px); opacity: 0.75; }
+.specimen .blob-a { top: -45px; left: -25px; background: #7c3aed; }
+.specimen .blob-b { right: -30px; bottom: -50px; background: #2563eb; }
+.specimen .blob-c { top: 30px; left: 45%; width: 100px; height: 100px; background: #db2777; opacity: 0.55; }
+.specimen .above { position: relative; }
+
+.specimen .glow { padding: 2px; border-radius: 14px; background: linear-gradient(90deg, #6366f1, #a855f7, #ec4899); box-shadow: 0 0 36px 6px rgba(168, 85, 247, 0.65); }
+.specimen .glow span { display: block; padding: 12px 28px; border-radius: 12px; background: #0b1020; color: #ffffff; font-size: 15px; font-weight: 600; }
+
+.specimen .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.specimen .chip { padding: 3px 11px; border-radius: 9999px; background: #e0e7ff; color: #4338ca; font-size: 11px; font-weight: 500; }
+.specimen .chip-b { background: #f3e8ff; color: #7e22ce; }
+.specimen .chip-c { background: #dcfce7; color: #15803d; }
+.specimen .chip-d { background: #fce7f3; color: #be185d; }
+.specimen .chip-e { background: #fef3c7; color: #b45309; }
+
+.specimen .badge { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 12px; padding: 3px 12px 3px 4px; border: 1px solid #c7d2fe; border-radius: 9999px; background: #eef2ff; color: #4338ca; font-size: 11px; font-weight: 500; }
+.specimen .badge b { padding: 1px 8px; border-radius: 9999px; background: #4f46e5; color: #ffffff; font-weight: 600; }
+
+.specimen .eyebrow { margin-bottom: 6px; color: #6366f1; font-size: 11px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; }
+
+.specimen .live-card { width: 100%; padding: 14px 16px; }
+.specimen .live-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.specimen .live { display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px; border: 1px solid #bbf7d0; border-radius: 9999px; background: #f0fdf4; color: #15803d; font-size: 12px; font-weight: 600; }
+.specimen .live-dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; animation: specimen-pulse 1.4s ease-in-out infinite; }
+.specimen .live-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #22c55e; animation: specimen-ping 1.4s ease-out infinite; }
+.specimen .big { font-size: 26px; font-weight: 800; line-height: 1.1; letter-spacing: -0.025em; }
+
+.specimen .post + .post { margin-top: 14px; padding-top: 14px; border-top: 1px solid #f3f4f6; }
+.specimen .post .sub { margin-top: 3px; }
+
+.specimen .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; width: 100%; }
+.specimen .trio .card { padding: 12px 8px; text-align: center; }
+.specimen .trio svg { margin: 0 auto 8px; color: #6366f1; }
+.specimen .trio .title-sm { font-size: 12px; }
+.specimen .trio .sub { margin-top: 3px; font-size: 10px; line-height: 1.4; }
+
+.specimen .soft { width: 100%; max-width: 250px; padding: 16px; text-align: left; border-radius: 24px; background: #ffffff; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.1); }
+.specimen .avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #c7d2fe; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.12); }
+.specimen .field { margin: 12px 0; padding: 7px 14px; border-radius: 16px; background: #f9fafb; color: #9ca3af; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1); }
+.specimen .soft .btn { display: flex; justify-content: center; border-radius: 16px; box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.35); }
+.specimen .soft .sub { margin-top: 0; }
+
+.specimen .scene { background: linear-gradient(135deg, #f472b6, #8b5cf6 50%, #38bdf8); }
+.specimen .orb { position: absolute; border-radius: 50%; }
+.specimen .orb-a { top: 14px; left: 26px; width: 74px; height: 74px; background: #fde047; }
+.specimen .orb-b { right: 22px; bottom: 10px; width: 92px; height: 92px; background: #22d3ee; }
+.specimen .glass { position: relative; width: 100%; max-width: 230px; padding: 18px; border: 1px solid rgba(255, 255, 255, 0.45); border-radius: 16px; background: rgba(255, 255, 255, 0.2); color: #ffffff; box-shadow: 0 8px 32px rgba(31, 38, 135, 0.3); -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); }
+.specimen .glass .sub { color: #f5f3ff; }
+
+.specimen .lift { padding: 16px 10px; transition: transform 300ms, box-shadow 300ms; animation: specimen-lift 4.5s ease-in-out infinite; }
+.specimen .trio .lift { padding: 18px 8px; }
+.specimen .lift:nth-child(2) { animation-delay: 1.5s; }
+.specimen .lift:nth-child(3) { animation-delay: 3s; }
+.specimen .lift:hover { animation: none; transform: translateY(-10px); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25); }
+
+.specimen .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; }
+.specimen .tile { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-bottom: 7px; border-radius: 11px; background: #e0e7ff; color: #4f46e5; }
+.specimen .tile-b { background: #f3e8ff; color: #9333ea; }
+.specimen .tiles .sub { margin-top: 1px; font-size: 11px; }
+
+.specimen .center-list { margin-top: 8px; color: #4b5563; font-size: 11px; line-height: 1.6; }
+
+.specimen .hero-actions { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+
+.specimen .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; text-align: center; }
+.specimen .stats b { display: block; color: #4f46e5; font-size: 26px; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; }
+.specimen .stats span { color: #6b7280; font-size: 11px; }
+
+.specimen .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.specimen .steps b { display: block; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #e5e7eb; color: #a5b4fc; font-size: 25px; font-weight: 800; line-height: 1; }
+.specimen .steps .sub { margin-top: 3px; font-size: 11px; }
+
+.specimen .emoji { display: grid; gap: 8px; margin-top: 10px; font-size: 13px; }
+.specimen .emoji div { display: flex; gap: 9px; }
+
+.specimen .ask { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 250px; margin-bottom: 14px; padding: 9px 12px; border: 1px solid #ddd6fe; border-radius: 12px; color: #9ca3af; }
+.specimen .ask svg { color: #8b5cf6; }
+.specimen .ai { background: linear-gradient(90deg, #6366f1, #a855f7); }
+.specimen svg.solid { fill: currentColor; stroke: none; }
+
+.specimen .links { display: flex; flex-direction: column; align-items: flex-start; gap: 13px; }
+.specimen .links a, .specimen .links .link { color: #4f46e5; font-size: 13px; font-weight: 600; }
+
+.specimen .mono { font-family: ui-monospace, 'JetBrains Mono', Consolas, monospace; }
+.specimen .readout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.specimen .readout span { display: block; color: #9ca3af; font-size: 10px; }
+.specimen .readout b { display: block; font-size: 18px; font-weight: 600; line-height: 1.3; }
+
+.specimen .bullets { display: grid; gap: 7px; margin-top: 10px; color: #4b5563; }
+.specimen .bullets div { display: flex; gap: 8px; }
+.specimen .bullets div::before { content: ""; flex: none; width: 5px; height: 5px; margin-top: 7px; border-radius: 50%; background: #6366f1; }
+.specimen .bullets b { color: #111827; font-weight: 700; }
+
+.specimen .rise { display: flex; align-items: center; gap: 10px; padding: 9px 12px; animation: specimen-rise 4s ease-out infinite both; }
+.specimen .rise + .rise { margin-top: 9px; }
+.specimen .rise:nth-child(2) { animation-delay: 0.3s; }
+.specimen .rise:nth-child(3) { animation-delay: 0.6s; }
+.specimen .rise i { flex: none; width: 24px; height: 24px; border-radius: 7px; background: linear-gradient(135deg, #6366f1, #a855f7); }
+
+@keyframes specimen-pulse { 50% { opacity: 0.45; } }
+@keyframes specimen-ping { from { opacity: 0.8; transform: scale(1); } to { opacity: 0; transform: scale(2.8); } }
+@keyframes specimen-lift {
+  0%, 34%, 100% { transform: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+  9%, 24% { transform: translateY(-10px); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25); }
+}
+@keyframes specimen-rise {
+  0% { opacity: 0; transform: translateY(26px); }
+  18%, 86% { opacity: 1; transform: none; }
+  94%, 100% { opacity: 0; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .specimen *, .specimen *::before, .specimen *::after { animation: none !important; transition: none !important; }
+  .specimen .lift:nth-child(2) { transform: translateY(-10px); box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25); }
+}
+</style>
+</head>
+<body>
+<div class="column">
+  <header class="page-header">
+    <p class="wordmark">Data With Dillon</p>
+    <h1>Unslop</h1>
+    <p class="lead">Spot the AI defaults on your site. Get a prompt that removes them.</p>
+    <p class="meta" id="meta">24 tells / Last updated December 2026</p>
+  </header>
+  <main>
+    <div class="audit line">
+      <p>Cannot tell by eye? Let your agent look first.</p>
+      <button type="button" class="text-button" id="copy-audit">Copy the audit prompt</button>
+      <span class="status" id="audit-status" aria-live="polite"></span>
+    </div>
+
+    <section class="part" aria-labelledby="spot">
+      <h2 id="spot">Spot</h2>
+      <div class="line">
+        <span class="count" id="count" aria-live="polite">0 of 24 selected</span>
+        <button type="button" class="text-button" id="select-all">Select everything</button>
+        <button type="button" class="text-button" id="clear">Clear</button>
+      </div>
+      <div id="groups"></div>
+    </section>
+
+    <section class="part" aria-labelledby="swap">
+      <h2 id="swap">Swap</h2>
+      <p class="swap-empty" id="swap-empty">Tick a tell above to see what could replace it.</p>
+      <div id="swaps"></div>
+    </section>
+
+    <section class="part" aria-labelledby="prompt">
+      <h2 id="prompt" tabindex="-1">Prompt</h2>
+      <div class="modes" role="radiogroup" aria-labelledby="prompt">
+        <label class="choice"><input type="radio" name="mode" value="fix" checked><span>Fix what is there</span></label>
+        <label class="choice"><input type="radio" name="mode" value="prevent"><span>Prevent it next time</span></label>
+      </div>
+      <textarea class="prompt-box" id="prompt-box" readonly spellcheck="false" aria-labelledby="prompt">No tells selected yet.</textarea>
+      <div class="line copy-line">
+        <button type="button" class="copy-button" id="copy" disabled>Copy</button>
+        <span class="status" id="copy-status" aria-live="polite"></span>
+      </div>
+    </section>
+  </main>
+  <footer class="page-footer"><p>Made by Dillon Shearer / Data With Dillon</p></footer>
+</div>
+
+<div class="bar" id="bar" hidden>
+  <div class="column line">
+    <span class="count" id="bar-count">0 selected</span>
+    <button type="button" class="text-button" id="go-to-prompt">Go to prompt</button>
+  </div>
+</div>
+
+<template id="draw-gradient-background">
+  <div class="fill mid g-bg">
+    <div class="title">Supercharge your workflow</div>
+    <div class="sub">The all-in-one platform for modern teams.</div>
+    <span class="btn">Get started</span>
+  </div>
+</template>
+<template id="draw-gradient-heading">
+  <div class="fill mid">
+    <div class="title g-text">Build faster than ever before</div>
+    <div class="sub">Everything you need to ship, in one place.</div>
+  </div>
+</template>
+<template id="draw-glow-blobs">
+  <div class="fill mid night on-dark">
+    <div class="blob blob-a"></div><div class="blob blob-b"></div><div class="blob blob-c"></div>
+    <div class="above">
+      <div class="title">Reimagine what is possible</div>
+      <div class="sub">Next-generation tools for ambitious teams.</div>
+    </div>
+  </div>
+</template>
+<template id="draw-glow-button">
+  <div class="fill mid night"><div class="glow"><span>Get started free</span></div></div>
+</template>
+<template id="draw-pill-chips">
+  <div class="fill">
+    <div class="title-sm">Explore topics</div>
+    <div class="chips">
+      <span class="chip">Design</span><span class="chip chip-b">React</span><span class="chip chip-c">Productivity</span><span class="chip chip-d">AI</span><span class="chip chip-e">Startups</span><span class="chip chip-b">TypeScript</span><span class="chip">Marketing</span><span class="chip chip-d">SaaS</span><span class="chip chip-c">Growth</span>
+    </div>
+  </div>
+</template>
+<template id="draw-badge-pill">
+  <div class="fill mid">
+    <span class="badge"><b>New</b>Now with AI</span>
+    <div class="title">The future of work is here</div>
+    <div class="sub">Join thousands of teams already on board.</div>
+  </div>
+</template>
+<template id="draw-eyebrow">
+  <div class="fill mid">
+    <div class="eyebrow">Our features</div>
+    <div class="title">Our features</div>
+    <div class="sub">Powerful features to help you do more, faster.</div>
+  </div>
+</template>
+<template id="draw-live-dot">
+  <div class="fill grey">
+    <div class="card live-card">
+      <div class="live-head"><div class="title-sm">Dashboard</div><span class="live"><span class="live-dot"></span>Live</span></div>
+      <div class="big">12,847</div>
+      <div class="sub">Active users right now</div>
+    </div>
+  </div>
+</template>
+<template id="draw-dot-separators">
+  <div class="fill">
+    <div class="post"><div class="title-sm">10 ways to boost your productivity</div><div class="sub">5 min read &#183; Design &#183; 2026</div></div>
+    <div class="post"><div class="title-sm">The ultimate guide to teamwork</div><div class="sub">Jane Doe &#183; Mar 12 &#183; 8 min read</div></div>
+  </div>
+</template>
+<template id="draw-feature-cards">
+  <div class="fill grey">
+    <div class="trio">
+      <div class="card"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg><div class="title-sm">Fast</div><div class="sub">Blazing speed for every team.</div></div>
+      <div class="card"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><div class="title-sm">Secure</div><div class="sub">Enterprise-grade security built in.</div></div>
+      <div class="card"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M3 3v18h18M8 17v-4M13 17V8M18 17V5"/></svg><div class="title-sm">Scalable</div><div class="sub">Grows with your business.</div></div>
+    </div>
+  </div>
+</template>
+<template id="draw-rounded-shadow">
+  <div class="fill mid grey">
+    <div class="soft">
+      <div class="row"><div class="avatar"></div><div><div class="title-sm">Welcome back</div><div class="sub">Sign in to continue</div></div></div>
+      <div class="field">you@example.com</div>
+      <span class="btn">Continue</span>
+    </div>
+  </div>
+</template>
+<template id="draw-glass-panel">
+  <div class="fill mid scene">
+    <div class="orb orb-a"></div><div class="orb orb-b"></div>
+    <div class="glass"><div class="title-sm">Premium plan</div><div class="sub">Unlock the full power of your workspace today.</div></div>
+  </div>
+</template>
+<template id="draw-hover-lift">
+  <div class="fill grey">
+    <div class="trio">
+      <div class="card lift"><div class="title-sm">Starter</div><div class="sub">Perfect for getting going.</div></div>
+      <div class="card lift"><div class="title-sm">Pro</div><div class="sub">Best for growing teams.</div></div>
+      <div class="card lift"><div class="title-sm">Scale</div><div class="sub">For large companies.</div></div>
+    </div>
+  </div>
+</template>
+<template id="draw-icon-tile">
+  <div class="fill">
+    <div class="tiles">
+      <div><div class="tile"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></div><div class="title-sm">Lightning fast</div><div class="sub">Optimized for speed so you never wait.</div></div>
+      <div><div class="tile tile-b"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div><div class="title-sm">Secure by default</div><div class="sub">Your data is always safe with us.</div></div>
+    </div>
+  </div>
+</template>
+<template id="draw-centered-text">
+  <div class="fill mid">
+    <div class="title">Why choose us</div>
+    <div class="sub">We believe great software should feel effortless. That is why we built a platform that adapts to the way you work.</div>
+    <div class="center-list">Easy to set up<br>Works with the tools you love<br>Support around the clock</div>
+  </div>
+</template>
+<template id="draw-two-button-hero">
+  <div class="fill mid">
+    <div class="title">Ship better products, together</div>
+    <div class="sub">The modern way to plan, build and launch.</div>
+    <div class="hero-actions"><span class="btn">Get started</span><span class="btn btn-ghost">Learn more</span></div>
+  </div>
+</template>
+<template id="draw-stat-row">
+  <div class="fill mid">
+    <div class="stats"><div><b>10x</b><span>Faster delivery</span></div><div><b>99.9%</b><span>Uptime</span></div><div><b>50k+</b><span>Happy users</span></div></div>
+  </div>
+</template>
+<template id="draw-numbered-index">
+  <div class="fill">
+    <div class="steps">
+      <div><b>01</b><div class="title-sm">Discover</div><div class="sub">We learn about your goals.</div></div>
+      <div><b>02</b><div class="title-sm">Design</div><div class="sub">We craft the solution.</div></div>
+      <div><b>03</b><div class="title-sm">Deliver</div><div class="sub">We launch and iterate.</div></div>
+    </div>
+  </div>
+</template>
+<template id="draw-emoji-icons">
+  <div class="fill">
+    <div class="title-sm">&#x1F389; Everything you need</div>
+    <div class="emoji">
+      <div><span>&#x1F680;</span>Launch in minutes</div>
+      <div><span>&#x26A1;</span>Lightning-fast performance</div>
+      <div><span>&#x1F512;</span>Bank-level security</div>
+      <div><span>&#x1F4A1;</span>Smart insights</div>
+    </div>
+  </div>
+</template>
+<template id="draw-sparkle-icon">
+  <div class="fill mid">
+    <div class="ask"><svg class="solid" width="16" height="16" viewBox="0 0 24 24"><path d="M10 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 2l1 3 3 1-3 1-1 3-1-3-3-1 3-1zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Ask AI anything...</div>
+    <div class="row"><span class="btn ai"><svg class="solid" width="14" height="14" viewBox="0 0 24 24"><path d="M10 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 2l1 3 3 1-3 1-1 3-1-3-3-1 3-1zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Generate</span><span class="btn btn-ghost">&#x2728; Improve</span></div>
+  </div>
+</template>
+<template id="draw-arrow-glyph">
+  <div class="fill">
+    <div class="links"><span class="btn">Get started &#x2192;</span><span class="link">Learn more &#x2192;</span><span class="link">View all features &#x2192;</span></div>
+  </div>
+</template>
+<template id="draw-monospace-labels">
+  <div class="fill mono">
+    <div class="readout">
+      <div><span>latency_p95</span><b>128ms</b></div>
+      <div><span>requests</span><b>1,284,093</b></div>
+      <div><span>last_deploy</span><b>2026-12-21</b></div>
+      <div><span>version</span><b>v2.4.1</b></div>
+    </div>
+  </div>
+</template>
+<template id="draw-bold-bullets">
+  <div class="fill">
+    <div class="title-sm">Key benefits</div>
+    <div class="bullets">
+      <div><span><b>Speed:</b> Get more done in less time.</span></div>
+      <div><span><b>Security:</b> Keep your data protected.</span></div>
+      <div><span><b>Scalability:</b> Grow without limits.</span></div>
+      <div><span><b>Support:</b> We are here to help.</span></div>
+    </div>
+  </div>
+</template>
+<template id="draw-fade-up">
+  <div class="fill grey">
+    <div class="card rise"><i></i><div class="title-sm">Plan with clarity</div></div>
+    <div class="card rise"><i></i><div class="title-sm">Build with confidence</div></div>
+    <div class="card rise"><i></i><div class="title-sm">Launch with ease</div></div>
+  </div>
+</template>
+
+<script>
+const TELLS = [
+  {
+    "id": "gradient-background", "group": "Color", "name": "Gradient background",
+    "spot": "The hero or the whole page fades from purple to blue.",
+    "hints": ["background: linear-gradient", "bg-gradient-to-r", "bg-gradient-to-br", "from-indigo-500 to-purple-600"],
+    "never": "Never use a gradient as a page, hero or section background.",
+    "replacements": [
+      {"id": "flat", "name": "Flat color", "line": "One plain background color across the whole page.", "default": true,
+        "fix": "Replace every gradient background with one flat background color, the same one across the whole page.",
+        "prevent": "Use one flat background color across the whole page."},
+      {"id": "band", "name": "Solid accent band", "line": "The hero is one solid block of color and the rest stays plain.",
+        "fix": "Make the hero one solid block in one accent color of your choice, and give every other section a plain background.",
+        "prevent": "If the hero needs weight, make it one solid block in one accent color of your choice and keep every other section plain."},
+      {"id": "picture", "name": "Real picture", "line": "A photo or screenshot of the product carries the hero.",
+        "fix": "Remove the gradient and show a photo or screenshot of the product that is already in the project, on a plain background.",
+        "prevent": "Carry the hero with a real photo or screenshot of the product on a plain background."}
+    ]
+  },
+  {
+    "id": "gradient-heading", "group": "Color", "name": "Gradient heading text",
+    "spot": "The letters of a headline fade from one color to another.",
+    "hints": ["bg-clip-text text-transparent", "background-clip: text", "-webkit-text-fill-color: transparent"],
+    "never": "Never fill heading text with a gradient.",
+    "replacements": [
+      {"id": "solid", "name": "Solid text color", "line": "Headings use the same dark color as the body text.", "default": true,
+        "fix": "Set the headings in the same solid color as the main text.",
+        "prevent": "Set every heading in the same solid color as the main text."},
+      {"id": "accent-heading", "name": "Solid accent color", "line": "Headings share one accent color and nothing fades.",
+        "fix": "Set the headings in one accent color of your choice, solid from the first letter to the last.",
+        "prevent": "Set every heading in one accent color of your choice, solid from the first letter to the last."},
+      {"id": "size", "name": "Size and weight", "line": "The headline stands out by being larger and heavier.",
+        "fix": "Remove the gradient, then set the main headline one size step larger and one weight heavier so it still stands out.",
+        "prevent": "Make a headline stand out with size and weight alone."}
+    ]
+  },
+  {
+    "id": "glow-blobs", "group": "Color", "name": "Glow blobs behind the hero",
+    "spot": "Large blurred circles of color float behind the headline.",
+    "hints": ["blur-3xl", "filter: blur(", "absolute rounded-full opacity-30", "radial-gradient"],
+    "never": "Never place blurred shapes or glows behind content.",
+    "replacements": [
+      {"id": "space", "name": "Empty space", "line": "The background stays plain and the headline gets room around it.", "default": true,
+        "fix": "Delete the blurred shapes and leave plain empty space around the headline.",
+        "prevent": "Leave plain empty space around the headline."},
+      {"id": "rule", "name": "Hairline rule", "line": "One thin line separates the hero from the next section.",
+        "fix": "Delete the blurred shapes and close the hero with one 1px rule across the column.",
+        "prevent": "Mark the end of the hero with one 1px rule across the column."},
+      {"id": "screenshot", "name": "Product screenshot", "line": "A real screenshot takes the space the blobs were filling.",
+        "fix": "Delete the blurred shapes and use the space for a product screenshot that is already in the project.",
+        "prevent": "If the hero has spare space, fill it with a real product screenshot."}
+    ]
+  },
+  {
+    "id": "glow-button", "group": "Color", "name": "Gradient border or glow ring on a button",
+    "spot": "The main button has a rainbow edge or a colored halo.",
+    "hints": ["shadow-lg shadow-indigo-500/50", "ring-4 ring-purple-500/30", "box-shadow: 0 0 40px", "border-image: linear-gradient"],
+    "never": "Never give a button a gradient border, a glow or a colored shadow.",
+    "replacements": [
+      {"id": "filled", "name": "Flat filled button", "line": "A plain rectangle in one solid color.", "default": true,
+        "fix": "Make the button a flat rectangle filled with one accent color of your choice, with corners of 2px at most and no shadow.",
+        "prevent": "Make the main button a flat rectangle filled with one accent color of your choice, with corners of 2px at most."},
+      {"id": "outline", "name": "Thin outline", "line": "A 1px border in the text color and no fill.",
+        "fix": "Give the button a 1px solid border in the text color, no fill and no shadow.",
+        "prevent": "Give buttons a 1px solid border in the text color and no fill."},
+      {"id": "link", "name": "Underlined link", "line": "The action is a text link with a thin underline.",
+        "fix": "Turn the button into a text link with a 1px underline.",
+        "prevent": "Show actions as text links with a 1px underline."}
+    ]
+  },
+  {
+    "id": "pill-chips", "group": "Labels", "name": "Pill chips and tag rows",
+    "spot": "Short tags sit in colored capsules, usually several in a row.",
+    "hints": ["rounded-full px-3 py-1 text-xs", "border-radius: 9999px", "bg-indigo-100 text-indigo-700", "flex flex-wrap gap-2"],
+    "never": "Never put tags or categories in rounded capsules.",
+    "replacements": [
+      {"id": "slashes", "name": "One line with slashes", "line": "The tags become plain text, such as Design / Research / Code.", "default": true,
+        "fix": "Replace the capsules with one line of plain text, with the tags separated by a slash with a space on each side.",
+        "prevent": "Write tags as one line of plain text separated by a slash with a space on each side."},
+      {"id": "commas", "name": "Comma-separated text", "line": "The tags read like a normal sentence.",
+        "fix": "Replace the capsules with plain text, with the tags separated by commas.",
+        "prevent": "Write tags as plain text separated by commas."},
+      {"id": "links", "name": "Underlined links", "line": "Each tag is a text link with a thin underline.",
+        "fix": "Replace each capsule with a text link that has a 1px underline. Use plain text where a tag leads nowhere.",
+        "prevent": "Write tags that lead somewhere as text links with a 1px underline."},
+      {"id": "square", "name": "Square tags", "line": "Small tags with a thin border and square corners.",
+        "fix": "Give the tags square corners, a 1px border, no fill and the normal text color.",
+        "prevent": "Draw tags with square corners, a 1px border, no fill and the normal text color."}
+    ]
+  },
+  {
+    "id": "badge-pill", "group": "Labels", "name": "Badge pill above the hero title",
+    "spot": "A small capsule over the headline says New, Beta or Now with AI.",
+    "hints": ["inline-flex items-center rounded-full border px-3 py-1", "<Badge variant=\"secondary\">", "Now with AI", "Introducing"],
+    "never": "Never put a badge or pill above the hero title.",
+    "replacements": [
+      {"id": "none", "name": "Headline first", "line": "Nothing sits above the headline.", "default": true,
+        "fix": "Remove the badge so the headline is the first thing in the hero.",
+        "prevent": "Make the headline the first thing in the hero."},
+      {"id": "lead", "name": "Say it in the lead line", "line": "The news goes into the sentence under the headline.",
+        "fix": "Remove the badge and work its message into the sentence under the headline.",
+        "prevent": "Put news about the product in the sentence under the headline."},
+      {"id": "dated", "name": "Dated line", "line": "A line of normal text below the lead says what changed and when.",
+        "fix": "Replace the badge with one line of normal text below the lead that says what changed, with its date if the project states one.",
+        "prevent": "Announce news in one line of normal text below the lead that says what changed and when."}
+    ]
+  },
+  {
+    "id": "eyebrow", "group": "Labels", "name": "All-caps eyebrow over a heading",
+    "spot": "Small spaced-out capitals sit above a heading, and often repeat it.",
+    "hints": ["uppercase tracking-wide", "uppercase tracking-widest text-xs", "text-transform: uppercase", "letter-spacing: 0.1em"],
+    "never": "Never put an all-caps, letter-spaced label above a heading.",
+    "replacements": [
+      {"id": "heading-only", "name": "Heading on its own", "line": "The heading does the job without a label.", "default": true,
+        "fix": "Delete the label when it repeats the heading. When it adds information, keep it in sentence case with normal letter spacing.",
+        "prevent": "Let the heading stand alone, and write any label that adds information in sentence case with normal letter spacing."},
+      {"id": "below", "name": "Line under the heading", "line": "The extra information becomes a short sentence below.",
+        "fix": "Move what the label says into a short sentence under the heading.",
+        "prevent": "Put extra information in a short sentence under the heading."},
+      {"id": "merged", "name": "One fuller heading", "line": "The label and the heading become one line.",
+        "fix": "Merge the label into the heading so that one sentence case line says both.",
+        "prevent": "Write one full sentence case heading that needs no label."}
+    ]
+  },
+  {
+    "id": "live-dot", "group": "Labels", "name": "Pulsing green Live dot badge",
+    "spot": "A green dot flashes beside the word Live, Online or Available.",
+    "hints": ["animate-pulse", "animate-ping", "h-2 w-2 rounded-full bg-green-500", "@keyframes pulse"],
+    "never": "Never show status with a pulsing or colored dot.",
+    "replacements": [
+      {"id": "word", "name": "Plain word", "line": "The word Live in normal text, with no dot.", "default": true,
+        "fix": "Replace the badge with the status as a plain word in normal text, such as Live.",
+        "prevent": "Show status as a plain word in normal text, such as Live."},
+      {"id": "time", "name": "Status with a time", "line": "The text says when the status was last checked.",
+        "fix": "Replace the badge with a line of text that gives the status and the time it was last checked, using a time the project already has.",
+        "prevent": "Show status as a line of text with the time it was last checked."},
+      {"id": "problems", "name": "Problems only", "line": "Nothing shows until something is wrong.",
+        "fix": "Remove the badge, and show a line of text only when the status is something other than normal.",
+        "prevent": "Show a status line only when something is wrong."}
+    ]
+  },
+  {
+    "id": "dot-separators", "group": "Labels", "name": "Dot separators in metadata",
+    "spot": "Small raised dots sit between facts such as read time, topic and year.",
+    "hints": ["&middot;", "&bull;", "U+00B7", "U+2022"],
+    "never": "Never separate metadata with middle dots or bullets.",
+    "replacements": [
+      {"id": "slash", "name": "Slashes", "line": "The facts read 5 min read / Design / 2026.", "default": true,
+        "fix": "Replace each dot with a slash that has a space on each side.",
+        "prevent": "Separate metadata with a slash that has a space on each side."},
+      {"id": "comma", "name": "Commas", "line": "The facts read like a normal sentence.",
+        "fix": "Replace each dot with a comma and a space.",
+        "prevent": "Separate metadata with commas."},
+      {"id": "stacked", "name": "One fact per line", "line": "Each fact gets its own short line.",
+        "fix": "Remove the dots and put each fact on its own line.",
+        "prevent": "Put each piece of metadata on its own line."}
+    ]
+  },
+  {
+    "id": "feature-cards", "group": "Cards and surfaces", "name": "Three equal feature cards",
+    "spot": "Three matching boxes in a row, each with an icon, a title and one line.",
+    "hints": ["grid md:grid-cols-3 gap-8", "grid-template-columns: repeat(3, 1fr)", "features.map(", "<Card>"],
+    "never": "Never present features as a row of equal cards with icons on top.",
+    "replacements": [
+      {"id": "index", "name": "Index list", "line": "Full-width rows with a thin line between them.", "default": true,
+        "fix": "Turn the cards into a single-column list of full-width rows, each with a title and its text, separated by 1px rules.",
+        "prevent": "List features as full-width rows with a title and text, separated by 1px rules."},
+      {"id": "table", "name": "Two-column table", "line": "The name on the left, what it does on the right.",
+        "fix": "Turn the cards into a two-column table with the feature name on the left and what it does on the right.",
+        "prevent": "List features in a two-column table with the name on the left and what it does on the right."},
+      {"id": "lead-feature", "name": "One large, the rest small", "line": "The main feature gets most of the space.",
+        "fix": "Give the most important feature a large block of its own and list the others below it as plain text.",
+        "prevent": "Give the most important feature a large block of its own and list the others below it as plain text, so size shows importance."}
+    ]
+  },
+  {
+    "id": "rounded-shadow", "group": "Cards and surfaces", "name": "Everything rounded with a soft shadow",
+    "spot": "Every box, field and button has big round corners and a blurry shadow.",
+    "hints": ["rounded-2xl shadow-lg", "rounded-xl shadow-md", "border-radius: 1rem", "box-shadow: 0 10px 15px"],
+    "never": "Never use large corner radii or drop shadows on boxes, fields or buttons.",
+    "replacements": [
+      {"id": "hairline", "name": "Square corners and thin lines", "line": "A 1px border marks an edge where one is needed.", "default": true,
+        "fix": "Set corners to 2px at most, remove the shadows, and use a 1px solid border where an edge is needed.",
+        "prevent": "Keep corners at 2px at most and mark edges with a 1px solid border."},
+      {"id": "tint", "name": "Flat tint", "line": "Boxes are a slightly darker shade than the page.",
+        "fix": "Remove the shadows and large radii, and give each box a flat background slightly darker than the page, with no border.",
+        "prevent": "Set boxes apart with square corners and a flat background slightly darker than the page."},
+      {"id": "spacing", "name": "Space only", "line": "The boxes go and wider gaps keep things apart.",
+        "fix": "Remove the box styling and separate the blocks with more space between them.",
+        "prevent": "Separate blocks with space and leave out the boxes."}
+    ]
+  },
+  {
+    "id": "glass-panel", "group": "Cards and surfaces", "name": "Frosted glass panel",
+    "spot": "A see-through panel blurs whatever is behind it.",
+    "hints": ["backdrop-blur", "backdrop-filter: blur(", "bg-white/10 border border-white/20"],
+    "never": "Never use translucent panels or background blur.",
+    "replacements": [
+      {"id": "solid-panel", "name": "Solid panel", "line": "A flat background with a 1px border.", "default": true,
+        "fix": "Give the panel a solid flat background and a 1px border, and remove the blur and transparency.",
+        "prevent": "Give every panel a solid flat background and a 1px border."},
+      {"id": "dark-panel", "name": "Solid dark panel", "line": "One dark color with light text on it.",
+        "fix": "Give the panel one solid dark background with light text, and remove the blur and transparency.",
+        "prevent": "When a panel must stand out, give it one solid dark background with light text."},
+      {"id": "no-panel", "name": "No panel", "line": "The content sits straight on the page.",
+        "fix": "Remove the panel and place its content directly on a plain page background.",
+        "prevent": "Place content directly on a plain page background without a panel."}
+    ]
+  },
+  {
+    "id": "hover-lift", "group": "Cards and surfaces", "name": "Hover lift on every card",
+    "spot": "Cards rise and grow a shadow when the pointer is over them.",
+    "hints": ["hover:-translate-y-1 hover:shadow-xl", "hover:scale-105", "transition-all duration-300", "whileHover"],
+    "never": "Never move, scale or add a shadow to a card on hover.",
+    "replacements": [
+      {"id": "color", "name": "Color change", "line": "The title changes color and nothing moves.", "default": true,
+        "fix": "Remove the movement and shadow. On hover, change only the title color, over 120ms or 180ms.",
+        "prevent": "On hover, change only color or opacity, over 120ms or 180ms."},
+      {"id": "underline", "name": "Underline", "line": "The title gets a thin underline on hover.",
+        "fix": "Remove the movement and shadow, and underline the title on hover when the card is a link.",
+        "prevent": "On hover, underline the title of a card that is a link."},
+      {"id": "still", "name": "No hover effect", "line": "Only links and buttons react to the pointer.",
+        "fix": "Remove the hover effect from the cards. Keep hover states on links and buttons only.",
+        "prevent": "Give hover states to links and buttons only."}
+    ]
+  },
+  {
+    "id": "icon-tile", "group": "Cards and surfaces", "name": "Icon in a tinted rounded square",
+    "spot": "A line icon sits in a small pastel tile next to or above a title.",
+    "hints": ["h-12 w-12 rounded-lg bg-indigo-100", "flex items-center justify-center rounded-xl", "bg-primary/10 text-primary", "lucide-react"],
+    "never": "Never place an icon in a tinted tile beside a title.",
+    "replacements": [
+      {"id": "words", "name": "Title only", "line": "The icon and tile go and the words stay.", "default": true,
+        "fix": "Remove the tile and its icon, and let the title stand on its own.",
+        "prevent": "Leave the icon out where the title already says it."},
+      {"id": "bare", "name": "Bare icon", "line": "A small icon in the text color, with no tile.",
+        "fix": "Remove the tile and set the icon at text size, in the text color, on the same line as the title.",
+        "prevent": "Set any icon at text size, in the text color, on the same line as its title."},
+      {"id": "crop", "name": "Small real picture", "line": "A cropped screenshot shows the feature itself.",
+        "fix": "Replace the tile with a small cropped screenshot of the feature, if the project has one. Otherwise remove the tile.",
+        "prevent": "Where a feature needs a picture, use a small cropped screenshot of it."}
+    ]
+  },
+  {
+    "id": "centered-text", "group": "Layout", "name": "Centered text everywhere",
+    "spot": "Headings, paragraphs and lists are all centered.",
+    "hints": ["text-center", "text-align: center", "mx-auto max-w-2xl text-center", "flex flex-col items-center"],
+    "never": "Never center headings, paragraphs or lists by default.",
+    "replacements": [
+      {"id": "left", "name": "Left-aligned text", "line": "Everything starts at the same left edge, in short lines.", "default": true,
+        "fix": "Align all text to the left and limit paragraphs to 68 characters per line.",
+        "prevent": "Align all text to the left and limit paragraphs to 68 characters per line."},
+      {"id": "two-columns", "name": "Heading beside text", "line": "Headings in a narrow left column, text in a wide right one.",
+        "fix": "Left-align the text, and on wide screens put each heading in a narrow left column with its text in a wider right column.",
+        "prevent": "On wide screens, put each heading in a narrow left column with its left-aligned text in a wider right column."},
+      {"id": "title-only", "name": "Centered title only", "line": "One short page title is centered and the rest starts left.",
+        "fix": "Keep only the main page title centered and align everything else to the left.",
+        "prevent": "Center the main page title at most, and align everything else to the left."}
+    ]
+  },
+  {
+    "id": "two-button-hero", "group": "Layout", "name": "Centered hero with two buttons",
+    "spot": "A centered headline sits over a filled button and an outlined one.",
+    "hints": ["flex justify-center gap-4", "<Button variant=\"outline\">", "Get started", "Learn more"],
+    "never": "Never build a centered hero with two buttons side by side.",
+    "replacements": [
+      {"id": "one-filled", "name": "One button, then links", "line": "The main action is a button and the others are text links.", "default": true,
+        "fix": "Left-align the hero, keep one filled button for the main action, and turn the other actions into plain text links.",
+        "prevent": "Left-align the hero, with one filled button for the main action and plain text links for the rest."},
+      {"id": "single", "name": "One action", "line": "The hero has a single button and nothing beside it.",
+        "fix": "Left-align the hero, keep only the main button, and move the second action to the section where it belongs.",
+        "prevent": "Left-align the hero and give it a single action."},
+      {"id": "first-step", "name": "The first step itself", "line": "The hero holds the search box or form field people came for.",
+        "fix": "Left-align the hero and replace the buttons with the first step of the task, such as the search box or form field the main button leads to.",
+        "prevent": "Left-align the hero and put the first step of the task in it, such as a search box or form field."}
+    ]
+  },
+  {
+    "id": "stat-row", "group": "Layout", "name": "Big-number stat row",
+    "spot": "Large figures such as 10x, 99.9% and 50k+ stand in a row.",
+    "hints": ["grid grid-cols-3 text-center", "text-4xl font-bold", "stats.map(", "99.9%", "50k+"],
+    "never": "Never show a row of oversized figures with small labels.",
+    "replacements": [
+      {"id": "sentence", "name": "One sentence", "line": "The figure that matters goes in the text, with its source.", "default": true,
+        "fix": "Replace the row with a sentence at normal text size that states the figures, with a source where the project has one.",
+        "prevent": "State figures in a sentence at normal text size, with their source."},
+      {"id": "stat-table", "name": "Small table", "line": "Each figure gets a row with its label.",
+        "fix": "Replace the row with a small table at normal text size, one figure per line with its label, using tabular figures.",
+        "prevent": "Show several figures in a small table at normal text size, one per line with its label."},
+      {"id": "drop", "name": "Remove it", "line": "Figures that nobody can check are taken out.",
+        "fix": "Remove the row, and list the figures you took out in your report.",
+        "prevent": "Leave out any figure that has no source."}
+    ]
+  },
+  {
+    "id": "numbered-index", "group": "Layout", "name": "Numbered 01 / 02 / 03 index columns",
+    "spot": "Sections or cards carry two-digit numbers that add nothing.",
+    "hints": ["01, 02, 03 as text", "padStart(2, \"0\")", "decimal-leading-zero", "counter-increment"],
+    "never": "Never decorate sections, cards or lists with 01, 02, 03 numbers.",
+    "replacements": [
+      {"id": "no-numbers", "name": "No numbers", "line": "Each row starts with its title.", "default": true,
+        "fix": "Remove the numbers and let each row start with its title.",
+        "prevent": "Start each row with its title."},
+      {"id": "steps", "name": "Ordinary numbered list", "line": "Plain 1, 2, 3 for steps that happen in order.",
+        "fix": "Use an ordinary numbered list at text size where the items are steps in order, and remove the numbers everywhere else.",
+        "prevent": "Use an ordinary numbered list at text size, and only for steps that happen in order."},
+      {"id": "facts", "name": "A useful fact", "line": "The column holds a year, a place or a price.",
+        "fix": "Replace each number with a fact about the item that the project already has, such as its year or price. Remove the number where there is none.",
+        "prevent": "If a list has a leading column, fill it with a useful fact such as a year or price."}
+    ]
+  },
+  {
+    "id": "emoji-icons", "group": "Icons and type", "name": "Emoji as icons or bullets",
+    "spot": "A rocket, a lightning bolt or a padlock stands in for an icon.",
+    "hints": ["emoji characters in headings, buttons and list items", "U+1F680", "U+26A1", "U+2705", "icon: with an emoji string"],
+    "never": "Never use emoji as icons, bullets or decoration.",
+    "replacements": [
+      {"id": "text-only", "name": "Words only", "line": "The emoji go and the text stays.", "default": true,
+        "fix": "Delete the emoji and keep the words.",
+        "prevent": "Use words alone in headings, buttons and lists."},
+      {"id": "markers", "name": "Plain list markers", "line": "An ordinary bullet in the text color.",
+        "fix": "Delete the emoji, and use ordinary list bullets in the text color where they marked list items.",
+        "prevent": "Mark list items with ordinary bullets in the text color."},
+      {"id": "icon-set", "name": "One icon set", "line": "Simple line icons, used only where they help people find things.",
+        "fix": "Replace emoji that help people find a control with line icons from one set in the text color, and delete the rest.",
+        "prevent": "Where an icon helps people find a control, take it from one line icon set in the text color."}
+    ]
+  },
+  {
+    "id": "sparkle-icon", "group": "Icons and type", "name": "Sparkle icon for anything AI",
+    "spot": "Four-pointed stars mark every button that uses AI.",
+    "hints": ["<Sparkles />", "SparklesIcon", "WandSparkles", "auto_awesome", "U+2728"],
+    "never": "Never use a sparkle or magic wand icon to mark AI features.",
+    "replacements": [
+      {"id": "action", "name": "Name the action", "line": "The button says what it does, such as Summarize.", "default": true,
+        "fix": "Remove the icon and label the control with what it does, such as Summarize or Rewrite.",
+        "prevent": "Label AI features with what they do, such as Summarize or Rewrite."},
+      {"id": "says-ai", "name": "Say AI in words", "line": "A short note in normal text says that AI is used.",
+        "fix": "Remove the icon and add the words Uses AI in normal text beside the control.",
+        "prevent": "Mark AI features with the words Uses AI in normal text beside the control."},
+      {"id": "task-icon", "name": "Icon of the task", "line": "The icon shows the result, such as lines of text for a summary.",
+        "fix": "Replace the sparkle with an icon of the result, such as lines of text for a summary, in the text color.",
+        "prevent": "If an AI feature needs an icon, show its result, such as lines of text for a summary."}
+    ]
+  },
+  {
+    "id": "arrow-glyph", "group": "Icons and type", "name": "Arrow glyph on buttons and links",
+    "spot": "Get started, Learn more and View all end with an arrow.",
+    "hints": ["&rarr;", "U+2192", "<ArrowRight />", "group-hover:translate-x-1"],
+    "never": "Never end a button or link label with an arrow.",
+    "replacements": [
+      {"id": "label", "name": "Words only", "line": "The label ends at its last word.", "default": true,
+        "fix": "Remove the arrow and keep the label.",
+        "prevent": "End every label at its last word."},
+      {"id": "underlined", "name": "Thin underline", "line": "A 1px underline shows that it is a link.",
+        "fix": "Remove the arrow and give text links a 1px underline.",
+        "prevent": "Mark text links with a 1px underline."},
+      {"id": "destination", "name": "Name the destination", "line": "The label says where it goes, such as See all prices.",
+        "fix": "Remove the arrow and reword the label so it names where it goes, such as See all prices.",
+        "prevent": "Write labels that name where they go, such as See all prices."}
+    ]
+  },
+  {
+    "id": "monospace-labels", "group": "Icons and type", "name": "Monospace labels and numbers",
+    "spot": "Dates, labels and figures are set in a code font.",
+    "hints": ["font-mono", "font-family: monospace", "ui-monospace", "JetBrains Mono", "Geist Mono"],
+    "never": "Never set labels, dates or numbers in a monospace font.",
+    "replacements": [
+      {"id": "one-sans", "name": "One sans font", "line": "Labels and numbers use the body font, with digits of equal width.", "default": true,
+        "fix": "Set labels and numbers in the same sans font as the body text, with font-variant-numeric: tabular-nums on numbers.",
+        "prevent": "Set labels and numbers in the same sans font as the body text, with font-variant-numeric: tabular-nums on numbers."},
+      {"id": "quiet", "name": "Smaller body font", "line": "Labels are one size smaller and slightly lighter.",
+        "fix": "Set labels in the body font, one size smaller and in a lighter text color that is still easy to read. Set numbers in the body font.",
+        "prevent": "Set labels in the body font, one size smaller and in a lighter text color that is still easy to read."},
+      {"id": "code-only", "name": "Code samples only", "line": "The code font stays for code that people copy.",
+        "fix": "Keep the monospace font on code samples and commands, and use the body font everywhere else.",
+        "prevent": "Keep monospace for code samples and commands."}
+    ]
+  },
+  {
+    "id": "bold-bullets", "group": "Icons and type", "name": "Bold label on every bullet",
+    "spot": "Each list item opens with a bold word and a colon.",
+    "hints": ["<li><strong>", "<strong>Speed:</strong>", "**Speed:**", "font-semibold on the first words of each item"],
+    "never": "Never open every bullet with a bold label.",
+    "replacements": [
+      {"id": "sentences", "name": "Plain sentences", "line": "Each bullet is one normal sentence.", "default": true,
+        "fix": "Rewrite each bullet as one plain sentence that keeps its meaning, with no bold label.",
+        "prevent": "Write each bullet as one plain sentence."},
+      {"id": "paragraph", "name": "Short paragraph", "line": "The list becomes two or three sentences.",
+        "fix": "Turn the list into a short paragraph that keeps every point.",
+        "prevent": "Write a few related points as a short paragraph."},
+      {"id": "label-table", "name": "Two-column table", "line": "Labels on the left, text on the right.",
+        "fix": "Turn the list into a two-column table with the labels on the left and the text on the right, all in normal weight.",
+        "prevent": "When every item needs a label, use a two-column table with the labels on the left."}
+    ]
+  },
+  {
+    "id": "fade-up", "group": "Motion", "name": "Fade-up on scroll",
+    "spot": "Every block slides up and fades in as you scroll to it.",
+    "hints": ["whileInView", "initial={{ opacity: 0, y: 20 }}", "IntersectionObserver", "data-aos=\"fade-up\"", "animate-fade-in-up"],
+    "never": "Never animate content in as the visitor scrolls.",
+    "replacements": [
+      {"id": "none-on-scroll", "name": "No scroll motion", "line": "Everything is already there. Only hover and focus change color.", "default": true,
+        "fix": "Remove the scroll animations so all content is visible at once. Keep motion to color or opacity changes of 120ms or 180ms on hover and focus.",
+        "prevent": "Show all content at once and keep motion to color or opacity changes of 120ms or 180ms on hover and focus."},
+      {"id": "one-fade", "name": "One fade on load", "line": "The page fades in once, in 180ms, and then stays still.",
+        "fix": "Remove the scroll animations and fade the whole page in once on load, over 180ms. Skip the fade under prefers-reduced-motion.",
+        "prevent": "Use at most one 180ms opacity fade of the whole page on load, and skip it under prefers-reduced-motion."},
+      {"id": "on-request", "name": "Motion on request", "line": "A chart or demo moves when the visitor presses play.",
+        "fix": "Remove the scroll animations. Where motion explains something, such as a chart or demo, start it from a play button.",
+        "prevent": "Use motion only where it explains something, such as a chart or demo, and start it from a play button."}
+    ]
+  }
+];
+
+const PROMPTS = {
+  fix: {
+    open: "Clean up these default AI UI patterns in this project.",
+    close: "Change nothing else. Keep all content and behaviour. List every file you changed.",
+    item: (tell, pick) => `${tell.name}. ${tell.spot} ${lookFor(tell)} Instead: ${pick.fix}`
+  },
+  prevent: {
+    open: "Add these UI rules to this project's agent instructions (CLAUDE.md, AGENTS.md or the equivalent) and follow them from now on.",
+    close: "Do not change any existing UI in this step.",
+    item: (tell, pick) => `${tell.never} ${pick.prevent}`
+  },
+  audit: {
+    open: "Audit this project's UI for the default AI patterns below. Do not change any file.",
+    close: "Report which ones you found, with file paths and one example each. List the ones you did not find in one line.",
+    item: tell => `${tell.name}. ${lookFor(tell)}`
+  }
+};
+
+const byId = id => document.getElementById(id);
+const ticked = new Set();
+const picks = new Map();
+let mode = "fix";
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function lookFor(tell) {
+  return `In code, look for: ${tell.hints.map(hint => "`" + hint + "`").join(", ")}.`;
+}
+
+function defaultPick(tell) {
+  return tell.replacements.find(option => option.default);
+}
+
+function buildPrompt(kind, tells) {
+  const { open, close, item } = PROMPTS[kind];
+  const items = tells.map((tell, i) => `${i + 1}. ${item(tell, picks.get(tell.id))}`);
+  return [open, ...items, close].join("\n\n");
+}
+
+function tickedTells() {
+  return TELLS.filter(tell => ticked.has(tell.id));
+}
+
+function resetPicks() {
+  TELLS.forEach(tell => picks.set(tell.id, defaultPick(tell)));
+}
+
+function tellRow(tell) {
+  const row = make("li", "tell");
+  row.dataset.tell = tell.id;
+
+  const box = make("div", "specimen");
+  box.setAttribute("aria-hidden", "true");
+  box.append(byId(`draw-${tell.id}`).content.cloneNode(true));
+
+  const input = make("input");
+  input.type = "checkbox";
+  input.id = `tell-${tell.id}`;
+  input.setAttribute("aria-describedby", `spot-${tell.id}`);
+  input.addEventListener("change", () => {
+    if (input.checked) ticked.add(tell.id);
+    else ticked.delete(tell.id);
+    render();
+  });
+  box.addEventListener("click", () => input.click());
+
+  const label = make("label", "choice");
+  label.append(input, make("span", "choice-name", tell.name));
+  const spot = make("p", "tell-spot", tell.spot);
+  spot.id = `spot-${tell.id}`;
+  const text = make("div", "tell-text");
+  text.append(label, spot);
+
+  row.append(box, text);
+  return row;
+}
+
+function renderGroups() {
+  [...new Set(TELLS.map(tell => tell.group))].forEach(name => {
+    const group = make("div", "group");
+    const list = make("ul");
+    list.append(...TELLS.filter(tell => tell.group === name).map(tellRow));
+    group.append(make("h3", "", name), list);
+    byId("groups").append(group);
+  });
+}
+
+function optionRow(tell, option) {
+  const row = make("div", "option");
+  const slot = make("div", "option-slot");
+  slot.dataset.option = `${tell.id}/${option.id}`;
+
+  const input = make("input");
+  input.type = "radio";
+  input.name = `swap-${tell.id}`;
+  input.value = option.id;
+  input.checked = picks.get(tell.id) === option;
+  input.addEventListener("change", () => {
+    picks.set(tell.id, option);
+    renderPrompt();
+  });
+
+  const text = make("span", "option-text");
+  text.append(make("span", "choice-name", option.name));
+  if (option.default) text.append(" ", make("span", "option-default", "What I use"));
+  text.append(make("span", "option-line", option.line));
+
+  const label = make("label", "choice");
+  label.append(input, text);
+  row.append(slot, label);
+  return row;
+}
+
+function swapBlock(tell) {
+  const block = make("div", "swap-block");
+  const choices = make("fieldset");
+  const legend = make("legend");
+  legend.append(make("h3", "", tell.name));
+  block.append(choices);
+  choices.append(legend, ...tell.replacements.map(option => optionRow(tell, option)));
+  return block;
+}
+
+function renderPrompt() {
+  const tells = tickedTells();
+  byId("prompt-box").value = tells.length ? buildPrompt(mode, tells) : "No tells selected yet.";
+  byId("prompt-box").scrollTop = 0;
+  byId("copy").disabled = !tells.length;
+  byId("copy-status").textContent = "";
+}
+
+function render() {
+  const tells = tickedTells();
+  document.querySelectorAll(".tell").forEach(row => {
+    const on = ticked.has(row.dataset.tell);
+    row.classList.toggle("is-ticked", on);
+    row.querySelector("input").checked = on;
+  });
+  byId("count").textContent = `${tells.length} of ${TELLS.length} selected`;
+  byId("bar-count").textContent = `${tells.length} selected`;
+  byId("bar").hidden = !tells.length;
+  byId("swap-empty").hidden = tells.length > 0;
+  byId("swaps").replaceChildren(...tells.map(swapBlock));
+  renderPrompt();
+}
+
+async function copyText(text, status) {
+  status.textContent = "";
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = "Copied";
+  } catch {
+    const box = byId("prompt-box");
+    box.value = text;
+    box.focus();
+    box.select();
+    box.scrollIntoView({ block: "center" });
+    byId("copy-status").textContent = "Press Ctrl+C to copy";
+  }
+}
+
+byId("copy-audit").addEventListener("click", () => copyText(buildPrompt("audit", TELLS), byId("audit-status")));
+byId("copy").addEventListener("click", () => copyText(buildPrompt(mode, tickedTells()), byId("copy-status")));
+byId("select-all").addEventListener("click", () => {
+  resetPicks();
+  TELLS.forEach(tell => ticked.add(tell.id));
+  render();
+});
+byId("clear").addEventListener("click", () => {
+  resetPicks();
+  ticked.clear();
+  render();
+});
+document.querySelectorAll("input[name=mode]").forEach(input => {
+  input.addEventListener("change", () => {
+    mode = input.value;
+    renderPrompt();
+  });
+});
+byId("go-to-prompt").addEventListener("click", () => {
+  byId("prompt").scrollIntoView({ block: "start" });
+  byId("prompt").focus({ preventScroll: true });
+});
+
+byId("meta").textContent = `${TELLS.length} tells / Last updated December 2026`;
+resetPicks();
+renderGroups();
+document.querySelector("input[name=mode][value=fix]").checked = true;
+render();
+</script>
+</body>
+</html>
