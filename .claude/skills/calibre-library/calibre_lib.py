@@ -565,12 +565,16 @@ def custom_columns(lib):
     return {l.rsplit(" (", 1)[0].strip() for l in out.splitlines() if l.strip().endswith(")")}
 
 
+def series_number(row, rows):
+    width = max(len(str(int(r["series_index"]))) for r in rows.values() if r["series"] == row["series"])
+    whole, dot, frac = fmt_index(row["series_index"]).partition(".")
+    return f"{whole.zfill(width)}{dot}{frac}"
+
+
 def kindle_title(row, rows):
     if not row["series"]:
         return row["title"]
-    width = max(len(str(int(r["series_index"]))) for r in rows.values() if r["series"] == row["series"])
-    whole, dot, frac = fmt_index(row["series_index"]).partition(".")
-    return f"{row['series']} {whole.zfill(width)}{dot}{frac} - {row['title']}"
+    return f"{row['series']} {series_number(row, rows)} - {row['title']}"
 
 
 def safe_filename(name):
@@ -585,6 +589,28 @@ def prepare_copy(epub, title):
     return dest
 
 
+def export_epub(lib, bid, tmp):
+    d = Path(tmp) / str(bid)
+    d.mkdir()
+    calibredb(lib, "export", str(bid), "--to-dir", str(d), "--single-dir", "--formats", "epub",
+              "--dont-write-opf", "--dont-save-cover", "--dont-save-extra-files")
+    return list(d.glob("*.epub"))
+
+
+def skip_reason(bid, books, rows, changes):
+    if bid not in books:
+        return f"[{bid}] not in the library"
+    if bid not in rows:
+        return f"[{bid}] {books[bid]['title']}: not in books.csv"
+    if bid in changes:
+        return f"[{bid}] {books[bid]['title']}: details differ from books.csv, run apply first"
+    return ""
+
+
+def epub_of(b):
+    return next((f for f in b["formats"] if f.lower().endswith(".epub")), None)
+
+
 def send_candidates(lib, rows, ids, resend=False):
     cols = custom_columns(lib)
     has_col = SENT_LABEL in cols
@@ -593,21 +619,16 @@ def send_candidates(lib, rows, ids, resend=False):
     picked = sorted(ids) if ids else sorted(books)
     todo, skipped = [], []
     for bid in picked:
-        b = books.get(bid)
-        if not b:
-            skipped.append(f"[{bid}] not in the library")
+        reason = skip_reason(bid, books, rows, changes)
+        if reason:
+            skipped.append(reason)
             continue
-        if bid not in rows:
-            skipped.append(f"[{bid}] {b['title']}: not in books.csv")
-            continue
-        if bid in changes:
-            skipped.append(f"[{bid}] {b['title']}: details differ from books.csv, run apply first")
-            continue
+        b = books[bid]
         sent = b["extra"].get(SENT_LABEL) if has_col else None
         if sent and sent != "None" and not resend:
             skipped.append(f"[{bid}] {b['title']}: already sent {sent}")
             continue
-        epub = next((f for f in b["formats"] if f.lower().endswith(".epub")), None)
+        epub = epub_of(b)
         if not epub:
             skipped.append(f"[{bid}] {b['title']}: no EPUB, run convert first")
             continue
@@ -672,11 +693,7 @@ def cmd_send(a):
     sent = failed = 0
     with tempfile.TemporaryDirectory(prefix="calibre-send-") as tmp:
         for bid, title, authors, _, ktitle in todo:
-            d = Path(tmp) / str(bid)
-            d.mkdir()
-            calibredb(lib, "export", str(bid), "--to-dir", str(d), "--single-dir", "--formats", "epub",
-                      "--dont-write-opf", "--dont-save-cover", "--dont-save-extra-files")
-            files = list(d.glob("*.epub"))
+            files = export_epub(lib, bid, tmp)
             if len(files) != 1:
                 print(f"[{bid}] {title}: export gave {len(files)} EPUB files, not sent")
                 failed += 1
@@ -713,10 +730,95 @@ def cmd_send(a):
     return 1 if failed or rc else 0
 
 
+def load_path(row, rows):
+    if not row["series"]:
+        return Path(safe_filename(row["title"]) + ".epub")
+    name = safe_filename(f"{series_number(row, rows)} - {row['title']}")
+    return Path(safe_filename(row["series"])) / (name + ".epub")
+
+
+def load_candidates(lib, rows, ids, dest, replace):
+    books = list_books(lib)
+    changes, _, _ = plan(books, rows)
+    todo, skipped, taken = [], [], {}
+    for bid in sorted(set(ids) or set(rows) | set(books)):
+        reason = skip_reason(bid, books, rows, changes)
+        if reason:
+            skipped.append(reason)
+            continue
+        title = books[bid]["title"]
+        if not epub_of(books[bid]):
+            skipped.append(f"[{bid}] {title}: no EPUB, run convert first")
+            continue
+        rel = load_path(rows[bid], rows)
+        target = dest / rel
+        first = taken.setdefault(str(rel).lower(), bid)
+        if first != bid:
+            skipped.append(f"[{bid}] {title}: same path as [{first}]: {target}")
+            continue
+        if target.exists() and not replace:
+            skipped.append(f"[{bid}] {title}: already there: {target}")
+            continue
+        todo.append((bid, title, target))
+    return todo, skipped
+
+
+def place_copy(src, target):
+    target.parent.mkdir(exist_ok=True)
+    part = target.with_name(target.name + ".part")
+    try:
+        shutil.copyfile(src, part)
+        os.replace(part, target)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def cmd_load(a):
+    lib = check_library_path(a.library)
+    dest = Path(a.dest).resolve()
+    problem = ""
+    if not dest.is_dir():
+        problem = f"Folder does not exist: {dest}"
+    elif dest == lib or lib in dest.parents:
+        problem = f"Folder {dest} is inside the library"
+    if problem:
+        print(f"ERROR: {problem}. Nothing was written.", file=sys.stderr)
+        return 1
+    rows = load_csv(a.csv)
+    todo, skipped = load_candidates(lib, rows, a.ids, dest, a.replace)
+    for bid, title, target in todo:
+        print(f"[{bid}] {title} -> {target}")
+    for l in skipped:
+        print("skip " + l)
+    print(f"\n{len(todo)} book(s) to write.")
+    if not a.write:
+        print("Dry run. Nothing was written. Add --write to write.")
+        return 0
+    if not todo:
+        return 0
+    refuse_if_gui()
+    written = failed = 0
+    with tempfile.TemporaryDirectory(prefix="calibre-load-") as tmp:
+        for bid, title, target in todo:
+            try:
+                files = export_epub(lib, bid, tmp)
+                if len(files) != 1:
+                    raise Fail(f"export gave {len(files)} EPUB files")
+                place_copy(prepare_copy(files[0], target.stem), target)
+            except (Fail, OSError) as e:
+                print(f"[{bid}] {title}: {e}, not written")
+                failed += 1
+                continue
+            print(f"[{bid}] {title}: written")
+            written += 1
+    print(f"\n{written} written, {failed} failed.")
+    return 1 if failed else 0
+
+
 def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
-    p = argparse.ArgumentParser(description="Audit, back up, clean, convert and send a Calibre library by the approved standard.")
+    p = argparse.ArgumentParser(description="Audit, back up, clean, convert, send and load a Calibre library by the approved standard.")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, fn, helptext in [
         ("audit", cmd_audit, "read only: list books that break the standard"),
@@ -724,17 +826,22 @@ def main(argv=None):
         ("apply", cmd_apply, "set details from books.csv (dry run unless --write)"),
         ("convert", cmd_convert, "add an EPUB to books that only have MOBI (dry run unless --write)"),
         ("send", cmd_send, "email clean EPUB copies to the Kindle (dry run unless --write)"),
+        ("load", cmd_load, "write clean EPUB copies to a folder, one folder per series (dry run unless --write)"),
     ]:
         sp = sub.add_parser(name, help=helptext)
         sp.add_argument("library", help="path to the Calibre library folder")
         sp.add_argument("--csv", default=str(BOOKS_CSV), help="approved book table (default: books.csv beside this script)")
         sp.add_argument("--backup-root", default=str(BACKUP_ROOT), help="backup parent folder (default: %(default)s)")
-        if name in ("apply", "convert", "send"):
+        if name in ("apply", "convert", "send", "load"):
             sp.add_argument("--write", action="store_true", help="make the changes")
         if name == "send":
             sp.add_argument("ids", nargs="*", type=int, help="only these book ids")
             sp.add_argument("--mail-config", default=str(MAIL_CONFIG), help="Calibre mail settings file")
             sp.add_argument("--resend", action="store_true", help="also send books already stamped in #kindle_sent")
+        if name == "load":
+            sp.add_argument("dest", help="existing folder to write the copies to")
+            sp.add_argument("ids", nargs="*", type=int, help="only these book ids")
+            sp.add_argument("--replace", action="store_true", help="overwrite files already there")
         sp.set_defaults(fn=fn)
     a = p.parse_args(argv)
     try:

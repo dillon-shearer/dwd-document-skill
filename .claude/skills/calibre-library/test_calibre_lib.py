@@ -96,8 +96,74 @@ def kindle_title_checks():
           cl.safe_filename('A: B/C?') == "A_ B_C_", cl.safe_filename('A: B/C?'))
 
 
+def load_path_checks():
+    row = {"title": "What? Now", "authors": ["A"], "series": "Saga: One", "series_index": 1.0}
+    alone = {"title": "Who: Me", "authors": ["A"], "series": "", "series_index": None}
+    rows = {1: row, 2: alone}
+    check("load path cleans the series folder and file names",
+          cl.load_path(row, rows) == Path("Saga_ One") / "1 - What_ Now.epub"
+          and cl.load_path(alone, rows) == Path("Who_ Me.epub"), [cl.load_path(r, rows) for r in rows.values()])
+
+
+def files_under(root):
+    return sorted(p.relative_to(root).as_posix() for p in Path(root).rglob("*"))
+
+
+def load_checks(tmp, lib, csv_path, common):
+    dest = tmp / "reader"
+    dest.mkdir()
+    before = cl.count_files(lib)
+
+    rc, out = tool("load", lib, dest, *common)
+    check("load dry run prints the paths and leaves the folder empty",
+          rc == 0 and str(dest / "Test Saga" / "1 - Tiny Test.epub") in out and str(dest / "Sample Standalone.epub") in out
+          and "Dry run" in out and files_under(dest) == [], out)
+
+    rc, out = tool("load", lib, dest, *common, "--write")
+    check("load --write lays out one folder per series and standalone books on top",
+          rc == 0 and files_under(dest) == ["Sample Standalone.epub", "Test Saga", "Test Saga/1 - Tiny Test.epub",
+                                            "Test Saga/2 - Mobi Only.epub"], f"{out} {files_under(dest)}")
+    check("load lists a book not in books.csv as skipped", "skip [4] Stray Book: not in books.csv" in out, out)
+    check("load --write leaves the library file count and size unchanged", cl.count_files(lib) == before,
+          f"{before} {cl.count_files(lib)}")
+    copy = dest / "Test Saga" / "1 - Tiny Test.epub"
+    _, meta = cl.run([cl.exe("ebook-meta.exe"), str(copy)])
+    titles = [l.split(":", 1)[1].strip() for l in meta.splitlines() if l.startswith("Title")]
+    check("load sets the title and title sort of the copy to its file name", titles == ["1 - Tiny Test"] * 2, meta)
+
+    copy.write_bytes(b"old")
+    rc, out = tool("load", lib, dest, *common, "--write")
+    check("second load --write lists the file as already there and does not rewrite it",
+          rc == 0 and f"already there: {copy}" in out and copy.read_bytes() == b"old", out)
+    rc, out = tool("load", lib, dest, *common, "--write", "--replace", "1")
+    check("load --replace rewrites the file", rc == 0 and "1 written, 0 failed" in out and zipfile.is_zipfile(copy), out)
+
+    padded = tmp / "books-padded.csv"
+    padded.write_text(csv_path.read_text(encoding="ascii") + "99,Tenth,Ann Writer,Test Saga,10\n", encoding="ascii")
+    dest2 = tmp / "reader2"
+    dest2.mkdir()
+    rc, out = tool("load", lib, dest2, "--csv", padded, "--write")
+    check("load pads the number when the series reaches 10 in books.csv",
+          rc == 0 and "[99] not in the library" in out and files_under(dest2 / "Test Saga") ==
+          ["01 - Tiny Test.epub", "02 - Mobi Only.epub"], f"{out} {files_under(dest2)}")
+
+    messy = tmp / "books-messy.csv"
+    messy.write_text(csv_path.read_text(encoding="ascii") + "4,Stray Book,Some One,,\n", encoding="ascii")
+    dest3 = tmp / "reader3"
+    dest3.mkdir()
+    rc, out = tool("load", lib, dest3, "--csv", messy, "--write", "4")
+    check("load skips a book that is not clean", rc == 0 and "run apply first" in out and files_under(dest3) == [], out)
+
+    gone = tmp / "no-such-folder"
+    rc, out = tool("load", lib, gone, *common, "--write")
+    check("load to a missing folder exits 1 and names it", rc == 1 and str(gone) in out and not gone.exists(), out)
+    rc, out = tool("load", lib, lib, *common, "--write")
+    check("load into the library exits 1", rc == 1 and "inside the library" in out and cl.count_files(lib) == before, out)
+
+
 def main():
     kindle_title_checks()
+    load_path_checks()
     if not (cl.CALIBRE_DIR / "calibredb.exe").exists():
         print(f"SKIP calibre-library: Calibre not installed at {cl.CALIBRE_DIR}")
         return 0
@@ -336,6 +402,7 @@ def main():
             cl.run = real_run
         check("send --write attaches the series-first title and file name",
               rc == 0 and mailed == [("Test Saga 1 - Tiny Test.epub", "Test Saga 1 - Tiny Test")], f"rc={rc} {mailed}")
+        load_checks(tmp, lib, csv_path, common)
     return 0 if all(results) else 1
 
 
