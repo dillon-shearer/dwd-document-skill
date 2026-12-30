@@ -5,6 +5,16 @@ description: Clean, back up, convert and send the operator's Calibre e-book libr
 
 # Calibre library
 
+## Where the library is now
+
+Since 2026-12-30 the operator's library is the plain folder `Books` at the top of their external drive
+(`D:\Books` on this PC): one folder per series with files named `<number> - <title>.epub`, and standalone
+books at the top as `<title>.epub`. The operator no longer manages books in Calibre. The Calibre library on
+this PC is kept as it was and is not the master.
+
+To add a new book, put its EPUB in `Books` under that naming rule. Ask the operator before running any
+Calibre command for them.
+
 The operator's library: `C:\Users\dills\OneDrive\Desktop\dillon_calibre_lib` (Calibre 9.8, tools in
 `C:\Program Files\Calibre2`). The standard was approved by the operator on 2026-12-03. Hard rule from
 the operator: do not mangle anything.
