@@ -178,6 +178,15 @@ Robocopy exit codes 0 to 7 mean no copy failed. `D:\Books` is only read, and not
 The operator does the phone steps: download the books in the OneDrive app, Import them in the XTEINK app, then
 run Cloud Sync on the reader.
 
+If the operator puts the reader's microSD card in this PC, copy straight to it instead, with no phone (here the
+card is `F:`; check the letter first):
+
+```powershell
+robocopy "D:\Books" "F:\Books" *.epub /E
+```
+
+Fonts go in `Fonts` on the card as `<size>-<name>.xtf`.
+
 ## Kindle cloud (delete old emailed copies)
 
 Amazon keeps every emailed copy, so a resent book shows up twice on the Kindle. `kindle_cloud.py` lets an
