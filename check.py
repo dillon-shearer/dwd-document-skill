@@ -165,6 +165,19 @@ def check_kindle_cloud():
     return "PASS", f"test_kindle_cloud.py passes {len(lines)} matching checks with no network"
 
 
+def check_unslop():
+    script = ROOT / "unslop" / "check_unslop.py"
+    page = ROOT / "unslop" / "index.html"
+    if not script.exists() or not page.exists():
+        return "SKIP", "unslop/check_unslop.py or unslop/index.html not present"
+    run = subprocess.run([sys.executable, str(script), str(page)], capture_output=True, text=True)
+    lines = run.stdout.splitlines()
+    if run.returncode != 0:
+        bad = [l for l in lines if l.startswith("FAIL")] or [run.stderr.strip().splitlines()[-1] if run.stderr.strip() else "exit " + str(run.returncode)]
+        return "FAIL", "check_unslop.py on unslop/index.html: " + "; ".join(bad)
+    return "PASS", f"check_unslop.py passes {len(lines)} checks on unslop/index.html"
+
+
 def main():
     checks = [
         ("skill-frontmatter", check_skill),
@@ -177,6 +190,7 @@ def main():
         ("html-sample", check_html),
         ("calibre-library", check_calibre_library),
         ("kindle-cloud", check_kindle_cloud),
+        ("unslop", check_unslop),
     ]
     failed = False
     for name, fn in checks:

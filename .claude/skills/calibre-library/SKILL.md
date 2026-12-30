@@ -1,6 +1,6 @@
 ---
 name: calibre-library
-description: Clean, back up, convert and send the operator's Calibre e-book library by the approved library standard. Use for "clean my Calibre library", "audit my books", "add these new books", "convert my MOBI books" or "send my new books to Kindle".
+description: Clean, back up, convert and send the operator's Calibre e-book library by the approved library standard. Use for "clean my Calibre library", "audit my books", "add these new books", "convert my MOBI books", "send my new books to Kindle" or "load my books on the X4 Pro".
 ---
 
 # Calibre library
@@ -13,7 +13,8 @@ Files here:
 
 - `books.csv`: the approved table, one row per book (`id,title,authors,series,series_index`). Authors
   joined with ` & `. Blank series means standalone. Only the operator approves rows.
-- `calibre_lib.py`: the tool (Python standard library only). Every change goes through it.
+- `calibre_lib.py`: the tool (Python standard library only). Every change goes through it. Its `load` command
+  writes EPUB copies to a folder for an e-reader (see E-reader folder below).
 - `test_calibre_lib.py`: builds a throwaway library in a temp folder and checks the tool. Run by `check.py`.
 - `kindle_cloud.py`: lists and deletes emailed Kindle Docs at Amazon (see Kindle cloud below).
 - `test_kindle_cloud.py`: checks its matching and delete logic with no network. Run by `check.py`.
@@ -130,6 +131,26 @@ and Devices > Docs (`kindle_cloud.py delete`, see Kindle cloud below).
 
 Options on every command: `--csv PATH` (other table), `--backup-root PATH` (other backup folder);
 `send` also takes `--mail-config PATH`. The test uses these to stay in a temp folder.
+
+## E-reader folder (X4 Pro)
+
+The Xteink X4 Pro takes plain EPUB files copied over USB and shows them by folder and file name. `load`
+writes clean copies into a folder that already exists (`DEST`), one folder per series:
+
+- Book with a series: `DEST/<series>/<number> - <title>.epub`, e.g. `The Sun Eater/1 - Empire of Silence.epub`.
+  The number is zero-padded as in the Kindle title rule.
+- Book with no series: `DEST/<title>.epub`, e.g. `Influx.epub`.
+
+Characters Windows does not allow become `_` in both names. The copy's title and title sort are set to the
+file name without `.epub`. The library is never changed: no backup, no `#kindle_sent` stamp.
+
+```sh
+python .claude/skills/calibre-library/calibre_lib.py load "$LIB" "$DEST"
+python .claude/skills/calibre-library/calibre_lib.py load "$LIB" "$DEST" --write
+```
+
+Give book ids after `DEST` to write only some. Books not in `books.csv`, not clean or with no EPUB are
+skipped and listed. A file already there is left alone and listed; `--replace` overwrites it.
 
 ## Kindle cloud (delete old emailed copies)
 
