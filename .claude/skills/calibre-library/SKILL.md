@@ -162,6 +162,19 @@ python .claude/skills/calibre-library/calibre_lib.py load "$LIB" "$DEST" --write
 Give book ids after `DEST` to write only some. Books not in `books.csv`, not clean or with no EPUB are
 skipped and listed. A file already there is left alone and listed; `--replace` overwrites it.
 
+## Phone relay (XTEINK app)
+
+The X4 Pro cannot be loaded by USB from this PC, so books reach it over Wi-Fi through the operator's Android
+phone. Copy the library to `C:\Users\dills\OneDrive\Books` as it is, series folders kept (PowerShell):
+
+```powershell
+robocopy "D:\Books" "C:\Users\dills\OneDrive\Books" *.epub /E
+```
+
+Robocopy exit codes 0 to 7 mean no copy failed. `D:\Books` is only read, and nothing is deleted in OneDrive.
+The operator does the phone steps: download the books in the OneDrive app, Import them in the XTEINK app, then
+run Cloud Sync on the reader.
+
 ## Kindle cloud (delete old emailed copies)
 
 Amazon keeps every emailed copy, so a resent book shows up twice on the Kindle. `kindle_cloud.py` lets an
