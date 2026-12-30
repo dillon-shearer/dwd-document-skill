@@ -171,6 +171,9 @@ phone. Copy the library to `C:\Users\dills\OneDrive\Books` as it is, series fold
 robocopy "D:\Books" "C:\Users\dills\OneDrive\Books" *.epub /E
 ```
 
+The copy reaches the phone only if the OneDrive app on the PC is signed in. If it is not, the operator drags the
+`Books` folder into My files at https://onedrive.live.com.
+
 Robocopy exit codes 0 to 7 mean no copy failed. `D:\Books` is only read, and nothing is deleted in OneDrive.
 The operator does the phone steps: download the books in the OneDrive app, Import them in the XTEINK app, then
 run Cloud Sync on the reader.
