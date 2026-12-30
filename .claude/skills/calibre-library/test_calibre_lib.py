@@ -105,6 +105,31 @@ def load_path_checks():
           and cl.load_path(alone, rows) == Path("Who_ Me.epub"), [cl.load_path(r, rows) for r in rows.values()])
 
 
+def load_skip_checks():
+    rows = {i: {"title": "Twin", "authors": ["A"], "series": "", "series_index": None} for i in (1, 2, 3)}
+    books = {i: {"title": "Twin", "formats": ["x.epub"]} for i in (1, 2)}
+    books[3] = {"title": "Twin", "formats": ["x.mobi"]}
+    real = cl.list_books, cl.plan
+    cl.list_books, cl.plan = lambda lib: books, lambda b, r: ({}, None, None)
+    try:
+        todo, skipped = cl.load_candidates("lib", rows, [], Path("dest"), False)
+    finally:
+        cl.list_books, cl.plan = real
+    check("load writes only the first of two books with the same path and skips one with no EPUB",
+          [t[0] for t in todo] == [1] and len(skipped) == 2 and "same path as [1]" in skipped[0]
+          and "no EPUB" in skipped[1], f"{todo} {skipped}")
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "a.epub"
+        target.write_bytes(b"old")
+        try:
+            cl.place_copy(Path(tmp) / "missing", target)
+            failed = False
+        except OSError:
+            failed = True
+        check("a failed load copy keeps the old file and leaves no part file",
+              failed and target.read_bytes() == b"old" and files_under(tmp) == ["a.epub"], files_under(tmp))
+
+
 def files_under(root):
     return sorted(p.relative_to(root).as_posix() for p in Path(root).rglob("*"))
 
@@ -164,6 +189,7 @@ def load_checks(tmp, lib, csv_path, common):
 def main():
     kindle_title_checks()
     load_path_checks()
+    load_skip_checks()
     if not (cl.CALIBRE_DIR / "calibredb.exe").exists():
         print(f"SKIP calibre-library: Calibre not installed at {cl.CALIBRE_DIR}")
         return 0
